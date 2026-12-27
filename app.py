@@ -173,10 +173,13 @@ DEFAULT_PANEL_CSV = CONSENSUS_PANEL if os.path.exists(CONSENSUS_PANEL) else FALL
 
 GZ_PATH = os.path.join(BASE_DIR, "GSE234297_gene_raw_counts.txt.gz")
 DRUGS_CSV = os.path.join(OUT_DIR, "TOP_REPURPOSED_DRUGS_SUMMARY.csv")
+NB_DRUGS_CSV = os.path.join(OUT_DIR, "nb_glm_TOP_L1000_DRUGS_SUMMARY.csv")
 PPI_CSV = os.path.join(OUT_DIR, "string_ppi_edges.csv")
 PPI_IMG = os.path.join(OUT_DIR, "string_ppi_network.png")
 BENCH_CSV = os.path.join(OUT_DIR, "consensus_panel_benchmark.csv")
-KM_IMG = os.path.join(OUT_DIR, "clinical_anchoring_survival_km.png")
+POOLED_KM_IMG = os.path.join(OUT_DIR, "pooled_n397_survival_km.png")
+POOLED_SUMMARY_CSV = os.path.join(OUT_DIR, "pooled_n397_summary_stats.csv")
+KM_IMG = POOLED_KM_IMG if os.path.exists(POOLED_KM_IMG) else os.path.join(OUT_DIR, "clinical_anchoring_survival_km.png")
 CELL_IMG = os.path.join(OUT_DIR, "celltype_confounding_check.png")
 
 SUBTYPE_META = {
@@ -187,7 +190,7 @@ SUBTYPE_META = {
         "drugs": [
             {
                 "name": "Withaferin A",
-                "stat": "Adj. p = 5.82e-8 · FDR < 0.05",
+                "stat": "log2(CPM) · Adj. p = 5.82e-8 · FDR < 0.05",
                 "exploratory": False,
                 "score": 477.55,
                 "mechanism": "NF-kB inhibitor; induces autophagy and mitigates TDP-43 pathology in ALS/FTLD models.",
@@ -195,11 +198,53 @@ SUBTYPE_META = {
             },
             {
                 "name": "Celastrol",
-                "stat": "Adj. p = 6.19e-4 · FDR < 0.05",
+                "stat": "log2(CPM) · Adj. p = 6.19e-4 · FDR < 0.05",
                 "exploratory": False,
                 "score": 153.45,
                 "mechanism": "HSP70 activator; reduces glial neuroinflammation and extends survival in SOD1-G93A mice.",
                 "pubmed": "https://pubmed.ncbi.nlm.nih.gov/16909005/",
+            },
+        ],
+        "nb_glm_drugs": [
+            {
+                "name": "AS-601245",
+                "stat": "NB-GLM · Adj. p = 1.20e-3 · FDR < 0.05",
+                "exploratory": False,
+                "score": 205.76,
+                "mechanism": "JNK pathway inhibitor (LJP005 MDAMB231 24H, 1.11 uM; 9-gene overlap incl. IFI44, IFIT1, EIF2AK2, OAS3).",
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=AS-601245+JNK+neuroinflammation",
+            },
+            {
+                "name": "GW-843682X",
+                "stat": "NB-GLM · Adj. p = 6.95e-3 · FDR < 0.05",
+                "exploratory": False,
+                "score": 263.21,
+                "mechanism": "PLK1 inhibitor (LJP006 SKBR3 24H, 3.33 uM; 6-gene overlap incl. HERC5, IFIT1, IFI44L, FAS).",
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=GW-843682X+PLK1",
+            },
+            {
+                "name": "BI-2536",
+                "stat": "NB-GLM · Adj. p = 6.95e-3 · FDR < 0.05",
+                "exploratory": False,
+                "score": 179.20,
+                "mechanism": "PLK1/BET-family inhibitor (LJP006 PC3 24H, 0.37 uM; 7-gene overlap incl. RSAD2, IFI44, IFIT1, PTGS2).",
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=BI-2536+PLK1+inflammation",
+            },
+            {
+                "name": "HG-5-88-01",
+                "stat": "NB-GLM · Adj. p = 9.32e-3 · FDR < 0.05",
+                "exploratory": False,
+                "score": 155.85,
+                "mechanism": "Multi-kinase inhibitor (LJP006 MCF10A 3H, 0.04 uM; 7-gene overlap incl. RSAD2, IFI44, IFIT1, F2RL1).",
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=HG-5-88-01+LINCS",
+            },
+            {
+                "name": "BMS-387032",
+                "stat": "NB-GLM · Adj. p = 1.36e-2 · FDR < 0.05",
+                "exploratory": False,
+                "score": 132.18,
+                "mechanism": "CDK2/7/9 inhibitor (LJP006 A549 24H, 0.12 uM; 7-gene overlap incl. IFI44, IFIT1, IFI44L, ARG1).",
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=BMS-387032+CDK9+neuroinflammation",
             },
         ],
     },
@@ -210,7 +255,7 @@ SUBTYPE_META = {
         "drugs": [
             {
                 "name": "PHA-767491",
-                "stat": "Adj. p = 0.108 · Exploratory",
+                "stat": "log2(CPM) · Adj. p = 0.108 · Exploratory",
                 "exploratory": True,
                 "score": 932.21,
                 "mechanism": "CDC7 kinase inhibitor; blocks pathological TDP-43 phosphorylation in ALS/FTD models.",
@@ -218,11 +263,53 @@ SUBTYPE_META = {
             },
             {
                 "name": "Docetaxel",
-                "stat": "Adj. p = 0.108 · Exploratory",
+                "stat": "log2(CPM) · Adj. p = 0.108 · Exploratory",
                 "exploratory": True,
                 "score": 799.14,
                 "mechanism": "Microtubule-stabilizing compound ranked via LINCS L1000 signature reversal.",
                 "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=docetaxel+ALS+microtubule",
+            },
+        ],
+        "nb_glm_drugs": [
+            {
+                "name": "s1169",
+                "stat": "NB-GLM · Adj. p = 0.0989 · Exploratory",
+                "exploratory": True,
+                "score": 371.76,
+                "mechanism": "Exploratory L1000 hit (CPC014 VCAP 24H, 10.0 uM; 3-gene overlap: GP9, MYL9, PTPRF; 24 up-DEGs queried).",
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=LINCS+L1000+ALS",
+            },
+            {
+                "name": "BI-2536",
+                "stat": "NB-GLM · Adj. p = 0.0989 · Exploratory",
+                "exploratory": True,
+                "score": 364.99,
+                "mechanism": "PLK1/BET-family inhibitor (LJP009 HA1E 24H, 10 uM; 3-gene overlap: TGFB1I1, MYL9, PTPRF).",
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=BI-2536+PLK1",
+            },
+            {
+                "name": "BRD-A65327625",
+                "stat": "NB-GLM · Adj. p = 0.0989 · Exploratory",
+                "exploratory": True,
+                "score": 1508.89,
+                "mechanism": "Exploratory Broad L1000 compound (CPC018 A375 6H, 10.0 uM; 2-gene overlap: GP9, IGFBP2).",
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=BRD-A65327625",
+            },
+            {
+                "name": "JAK3 inhibitor I",
+                "stat": "NB-GLM · Adj. p = 0.0989 · Exploratory",
+                "exploratory": True,
+                "score": 235.71,
+                "mechanism": "JAK3 kinase inhibitor (CPC001 HCC515 24H, 10.0 uM; 3-gene overlap: GP9, PTPRF, AP1M2).",
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=JAK3+inhibitor+neuroinflammation",
+            },
+            {
+                "name": "Tyrphostin 47",
+                "stat": "NB-GLM · Adj. p = 0.0989 · Exploratory",
+                "exploratory": True,
+                "score": 731.63,
+                "mechanism": "Tyrosine kinase inhibitor (CPC017 HEPG2 6H, 10.0 uM; 2-gene overlap: GP9, PTPRF).",
+                "pubmed": "https://pubmed.ncbi.nlm.nih.gov/?term=tyrphostin+47",
             },
         ],
     },
@@ -478,7 +565,8 @@ def main():
                 <p>
                 <b>Scope:</b> Research & Drug Discovery (RUO)<br>
                 <b>Train:</b> GSE234297 (N = 96 sALS)<br>
-                <b>External Clinical:</b> GSE112680 (N = 164 ALS)<br>
+                <b>Pooled External:</b> N = 397 Dutch ALS<br>
+                &nbsp;&nbsp;(GSE112676 N=233 + GSE112680 N=164)<br>
                 <b>Tissue QC:</b> GSE115259 (N = 11 PBMCs)
                 </p>
             </div>
@@ -492,13 +580,14 @@ def main():
             <div class="axis-kicker">Team AXIS · Adaptive eXpression & Intervention System</div>
             <div class="axis-title">Precision Transcriptomic Stratification & Drug Discovery</div>
             <div class="axis-sub">
-                Cross-platform {n_panel}-gene blood subtyping, non-circular clinical anchoring (GSE112680), cell-type confounding verification, STRING-db PPI bridges, and LINCS L1000 drug matching.
+                Cross-platform {n_panel}-gene blood subtyping, pooled non-circular clinical anchoring (GSE112676 + GSE112680, N = 397), cell-type confounding verification, STRING-db PPI bridges, and NB-GLM + log2(CPM) LINCS L1000 drug matching.
             </div>
             <div class="axis-pill-row">
                 <span class="axis-pill">Consensus Panel: {n_panel} Genes</span>
                 <span class="axis-pill">CV ROC-AUC: 0.9963</span>
-                <span class="axis-pill">Site of Onset p = 0.0320</span>
-                <span class="axis-pill">Mortality OR = 4.40 (p = 0.00042)</span>
+                <span class="axis-pill">Pooled Dutch ALS: N = 397</span>
+                <span class="axis-pill">Site of Onset χ² = 13.36 (p = 2.58e-4)</span>
+                <span class="axis-pill">KM Survival p = 0.244 (Null)</span>
                 <span class="axis-pill axis-pill-amber">Research Use Only (RUO)</span>
             </div>
         </div>
@@ -668,21 +757,43 @@ def main():
 
     with tab3:
         st.markdown("#### Subtype-Matched LINCS L1000 Compound Rankings")
+        st.markdown("##### NB-GLM Raw-Count Hits (DESeq2-Style Median-of-Ratios, `11_nb_glm_deg_l1000.py`)")
+        nb_left, nb_right = st.columns(2)
+        with nb_left:
+            st.markdown("###### ALS-SG / Interferon-Stress (All Adj. p < 0.05)")
+            render_drug_cards(SUBTYPE_META[1]["nb_glm_drugs"])
+        with nb_right:
+            st.markdown("###### ALS-Ox / Vascular-Immune (Exploratory · Adj. p = 0.0989)")
+            render_drug_cards(SUBTYPE_META[0]["nb_glm_drugs"])
+
+        st.markdown("##### Initial log2(CPM) Hits (`02_map_and_repurpose.py`)")
         c_left, c_right = st.columns(2)
         with c_left:
-            st.markdown("##### ALS-SG / Interferon-Stress (Validated FDR < 0.05)")
+            st.markdown("###### ALS-SG / Interferon-Stress (Validated FDR < 0.05)")
             render_drug_cards(SUBTYPE_META[1]["drugs"])
         with c_right:
-            st.markdown("##### ALS-Ox / Vascular-Immune (Exploratory Hypothesis)")
+            st.markdown("###### ALS-Ox / Vascular-Immune (Exploratory · Adj. p = 0.108)")
             render_drug_cards(SUBTYPE_META[0]["drugs"])
 
+        if os.path.exists(NB_DRUGS_CSV):
+            st.markdown("#### NB-GLM LINCS L1000 Perturbation Table")
+            nb_df = pd.read_csv(NB_DRUGS_CSV)
+            nb_filter = st.multiselect(
+                "Filter NB-GLM Hits by Subtype:",
+                options=nb_df["Subtype"].unique().tolist(),
+                default=nb_df["Subtype"].unique().tolist(),
+                key="nb_sub_filter",
+            )
+            st.dataframe(nb_df[nb_df["Subtype"].isin(nb_filter)], width="stretch")
+
         if os.path.exists(DRUGS_CSV):
-            st.markdown("#### Full LINCS L1000 Perturbation Table")
+            st.markdown("#### Initial log2(CPM) LINCS L1000 Perturbation Table")
             drugs_df = pd.read_csv(DRUGS_CSV)
             sub_filter = st.multiselect(
-                "Filter by Subtype:",
+                "Filter log2(CPM) Hits by Subtype:",
                 options=drugs_df["Subtype"].unique().tolist(),
                 default=drugs_df["Subtype"].unique().tolist(),
+                key="cpm_sub_filter",
             )
             st.dataframe(drugs_df[drugs_df["Subtype"].isin(sub_filter)], width="stretch")
 
@@ -703,21 +814,32 @@ def main():
                 st.dataframe(filt_ppi, width="stretch")
 
     with tab5:
-        st.markdown("#### Publication-Grade Validation & Non-Circular Clinical Anchoring")
+        st.markdown("#### Publication-Grade Validation & Pooled Non-Circular Clinical Anchoring")
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("GSE112680 Confirmed ALS", "N = 164", "61.0% Ox / 39.0% SG")
-        m2.metric("Site of Onset (Chi-Sq)", "p = 0.0320", "41.0% vs 23.4% Bulbar")
-        m3.metric("Mortality Odds Ratio", "OR = 4.40", "Fisher p = 0.00042")
+        m1.metric("Pooled Dutch ALS", "N = 397", "226 Ox (56.9%) / 171 SG (43.1%)")
+        m2.metric("Site of Onset (Chi-Sq)", "p = 2.58e-4", "χ² = 13.36 · 44.7% vs 26.3% Bulbar")
+        m3.metric("KM Survival (Log-Rank)", "p = 0.244", "Null · Mort OR=1.33 (p=0.379) · Age p=0.891")
         m4.metric("Cell-Adjusted Residuals", "AUC = 0.795", "Independent of Cell Counts")
 
         st.write("")
         v_left, v_right = st.columns(2)
         with v_left:
             if os.path.exists(KM_IMG):
-                st.image(KM_IMG, caption="Non-Circular External Clinical Anchoring (GSE112680, N=164 confirmed ALS; Log-Rank p = 0.0867 with inverted censored=0)")
+                st.image(
+                    KM_IMG,
+                    caption=(
+                        "Pooled External Clinical Anchoring (GSE112676 N=233 + GSE112680 N=164; N=397 confirmed ALS): "
+                        "ALS-Ox med 2.44 yr vs. ALS-SG med 2.50 yr (Mantel-Haenszel Log-Rank p = 0.244, honest null; "
+                        "censored=0 death, Fisher OR = 1.33, p = 0.379)."
+                    ),
+                )
         with v_right:
             if os.path.exists(CELL_IMG):
-                st.image(CELL_IMG, caption="Blood Cell-Type Confounding Check: Cell Counts (0.883) vs. Residual 20-Gene Signal (0.795)")
+                st.image(CELL_IMG, caption="Blood Cell-Type Confounding Check: Cell Counts (0.8825 ± 0.0426) vs. Residual 20-Gene Signal (0.7945 ± 0.1170) vs. Full Panel (1.000)")
+
+        if os.path.exists(POOLED_SUMMARY_CSV):
+            st.markdown("#### Pooled N = 397 External Clinical Validation Summary")
+            st.dataframe(pd.read_csv(POOLED_SUMMARY_CSV), width="stretch")
 
         if os.path.exists(BENCH_CSV):
             st.markdown("#### Cross-Platform Consensus Panel Benchmark (k = 10, 20, 30, 50)")
