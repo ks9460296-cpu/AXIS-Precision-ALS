@@ -1,10 +1,11 @@
 """
-Team AXIS (Adaptive eXpression & Intervention System) — Research & Drug Discovery Platform (v2.2)
+Team AXIS (Adaptive eXpression & Intervention System) — Research & Drug Discovery Platform (v2.3)
 Strictly Research Use Only (RUO) | Clinical-Trial Stratification & Drug Repurposing Engine
 """
 
 import os
 import gzip
+import base64
 import pickle
 from datetime import datetime
 import numpy as np
@@ -13,154 +14,368 @@ import matplotlib.pyplot as plt
 import streamlit as st
 
 st.set_page_config(
-    page_title="Team AXIS | Precision Research & Drug Discovery",
+    page_title="AXIS | Adaptive eXpression & Intervention System (RUO)",
     page_icon="🧬",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# ---------------------------------------------------------------------------
-# Custom Biotech SaaS Interface Styling (Deep Navy & Electric Cyan Theme)
-# ---------------------------------------------------------------------------
-st.markdown(
-    """
-    <style>
-    .stApp {
-        background: radial-gradient(circle at top right, #0f213d 0%, #09111f 48%, #060b14 100%);
-        color: #e6eef8;
-    }
-    section[data-testid="stSidebar"] {
-        background: #0b1424;
-        border-right: 1px solid rgba(56, 189, 248, 0.16);
-    }
-    .axis-hero {
-        background: linear-gradient(135deg, rgba(16, 38, 72, 0.92) 0%, rgba(11, 22, 42, 0.96) 100%);
-        border: 1px solid rgba(56, 189, 248, 0.28);
-        border-radius: 16px;
-        padding: 24px 28px;
-        margin-bottom: 20px;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
-    }
-    .axis-kicker {
-        font-size: 0.78rem;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: #38bdf8;
-        font-weight: 600;
-        margin-bottom: 6px;
-    }
-    .axis-title {
-        font-size: 2.05rem;
-        font-weight: 700;
-        color: #f8fafc;
-        margin: 0 0 8px 0;
-        line-height: 1.2;
-    }
-    .axis-sub {
-        font-size: 0.98rem;
-        color: #94a3b8;
-        margin: 0 0 14px 0;
-    }
-    .axis-pill-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-    .axis-pill {
-        background: rgba(56, 189, 248, 0.12);
-        border: 1px solid rgba(56, 189, 248, 0.32);
-        color: #bae6fd;
-        font-size: 0.78rem;
-        padding: 4px 11px;
-        border-radius: 999px;
-        font-weight: 500;
-    }
-    .axis-pill-amber {
-        background: rgba(245, 158, 11, 0.14);
-        border: 1px solid rgba(245, 158, 11, 0.36);
-        color: #fde68a;
-    }
-    .axis-result-banner {
-        border-radius: 14px;
-        padding: 18px 22px;
-        margin: 12px 0 18px 0;
-        border-left: 5px solid #38bdf8;
-        background: rgba(15, 31, 56, 0.85);
-        border-top: 1px solid rgba(148, 163, 184, 0.16);
-        border-right: 1px solid rgba(148, 163, 184, 0.16);
-        border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-    }
-    .axis-result-ox {
-        border-left-color: #f59e0b;
-    }
-    .axis-card {
-        background: rgba(15, 25, 45, 0.82);
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        border-radius: 12px;
-        padding: 16px 18px;
-        margin-bottom: 12px;
-    }
-    .axis-card h4 {
-        margin: 0 0 6px 0;
-        color: #f1f5f9;
-        font-size: 1.0rem;
-    }
-    .axis-card p {
-        margin: 0;
-        color: #cbd5e1;
-        font-size: 0.9rem;
-        line-height: 1.5;
-    }
-    .axis-drug-tag {
-        display: inline-block;
-        font-size: 0.74rem;
-        padding: 2px 8px;
-        border-radius: 6px;
-        background: rgba(56, 189, 248, 0.16);
-        color: #7dd3fc;
-        margin-bottom: 6px;
-        font-weight: 600;
-    }
-    .axis-drug-tag-exp {
-        background: rgba(245, 158, 11, 0.16);
-        color: #fcd34d;
-    }
-    div[data-testid="stMetric"] {
-        background: rgba(15, 27, 48, 0.86);
-        border: 1px solid rgba(56, 189, 248, 0.2);
-        border-radius: 12px;
-        padding: 14px 16px;
-    }
-    div[data-testid="stMetricLabel"] {
-        color: #94a3b8 !important;
-        font-size: 0.82rem !important;
-    }
-    div[data-testid="stMetricValue"] {
-        color: #f8fafc !important;
-    }
-    button[data-baseweb="tab"] {
-        background: rgba(15, 27, 48, 0.55) !important;
-        border-radius: 10px 10px 0 0 !important;
-        padding: 8px 16px !important;
-        color: #cbd5e1 !important;
-        font-weight: 500 !important;
-    }
-    button[data-baseweb="tab"][aria-selected="true"] {
-        background: rgba(56, 189, 248, 0.16) !important;
-        color: #38bdf8 !important;
-        border-bottom: 2px solid #38bdf8 !important;
-    }
-    .stButton > button, .stDownloadButton > button {
-        border-radius: 10px !important;
-        font-weight: 600 !important;
-    }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE_DIR, "als_ideathon_outputs")
+ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+FIG_DIR = os.path.join(BASE_DIR, "figures")
+NEURO_BG_PATH = os.path.join(ASSETS_DIR, "neuro_bg.png")
+
+
+@st.cache_data
+def load_image_base64(path: str) -> str:
+    if not os.path.exists(path):
+        return ""
+    with open(path, "rb") as f:
+        return base64.b64encode(f.read()).decode("ascii")
+
+
+def build_theme_css(bg_b64: str) -> str:
+    if bg_b64:
+        app_bg_css = (
+            "background-color: #060b16;\n"
+            "background-image:\n"
+            "    radial-gradient(circle at 82% 14%, rgba(0, 180, 216, 0.14) 0%, rgba(6, 11, 22, 0.0) 42%),\n"
+            "    linear-gradient(180deg, rgba(6, 11, 22, 0.88) 0%, rgba(6, 11, 22, 0.94) 55%, rgba(5, 9, 18, 0.98) 100%),\n"
+            f"    url('data:image/png;base64,{bg_b64}');\n"
+            "background-size: cover;\n"
+            "background-position: right top;\n"
+            "background-attachment: fixed;\n"
+            "background-repeat: no-repeat;"
+        )
+        hero_bg_css = (
+            "background-color: #081226;\n"
+            "background-image:\n"
+            "    linear-gradient(100deg, rgba(6, 11, 22, 0.95) 0%, rgba(10, 24, 48, 0.84) 54%, rgba(8, 28, 52, 0.34) 100%),\n"
+            "    radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.18) 0%, rgba(6, 11, 22, 0.0) 55%),\n"
+            f"    url('data:image/png;base64,{bg_b64}');\n"
+            "background-size: cover;\n"
+            "background-position: right center;\n"
+            "background-repeat: no-repeat;"
+        )
+    else:
+        app_bg_css = (
+            "background: radial-gradient(circle at top right, #0f213d 0%, #09111f 48%, #060b16 100%);"
+        )
+        hero_bg_css = (
+            "background: linear-gradient(135deg, rgba(16, 38, 72, 0.94) 0%, rgba(8, 17, 34, 0.98) 100%);"
+        )
+
+    return f"""
+<style>
+@keyframes fadeInUp {{
+    from {{ opacity: 0; transform: translateY(14px); }}
+    to   {{ opacity: 1; transform: translateY(0); }}
+}}
+@keyframes pulseGlow {{
+    0%   {{ box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.72); }}
+    70%  {{ box-shadow: 0 0 0 7px rgba(56, 189, 248, 0.0); }}
+    100% {{ box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.0); }}
+}}
+.stApp {{
+    {app_bg_css}
+    color: #e6eef8;
+}}
+header[data-testid="stHeader"] {{
+    background: rgba(6, 11, 22, 0.55);
+    backdrop-filter: blur(8px);
+}}
+section[data-testid="stSidebar"] {{
+    background: linear-gradient(180deg, rgba(9, 17, 33, 0.97) 0%, rgba(6, 11, 22, 0.99) 100%);
+    border-right: 1px solid rgba(56, 189, 248, 0.18);
+}}
+.axis-hero {{
+    {hero_bg_css}
+    border: 1px solid rgba(56, 189, 248, 0.34);
+    border-radius: 18px;
+    padding: 32px 34px 28px 34px;
+    margin-bottom: 16px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(186, 230, 253, 0.14);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    animation: fadeInUp 0.55s ease-out both;
+}}
+.axis-status-pill {{
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    background: rgba(6, 24, 46, 0.82);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: #bae6fd;
+    margin-bottom: 14px;
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.16);
+}}
+.axis-pulse-dot {{
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #38bdf8;
+    animation: pulseGlow 2.1s ease-out infinite;
+    display: inline-block;
+}}
+.axis-hero-title {{
+    font-size: 2.28rem;
+    font-weight: 800;
+    color: #f8fafc;
+    margin: 0 0 10px 0;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.45);
+}}
+.axis-hero-sub {{
+    font-size: 1.02rem;
+    color: #cbd5e1;
+    margin: 0 0 22px 0;
+    max-width: 760px;
+    line-height: 1.55;
+}}
+.axis-kpi-grid {{
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}}
+.axis-kpi {{
+    background: rgba(10, 22, 44, 0.68);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 13px;
+    padding: 14px 16px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    animation: fadeInUp 0.6s ease-out both;
+}}
+.axis-kpi:nth-child(2) {{ animation-delay: 0.07s; }}
+.axis-kpi:nth-child(3) {{ animation-delay: 0.14s; }}
+.axis-kpi:nth-child(4) {{ animation-delay: 0.21s; }}
+.axis-kpi:hover {{
+    transform: translateY(-3px);
+    border-color: rgba(56, 189, 248, 0.68);
+    box-shadow: 0 10px 24px rgba(0, 180, 216, 0.18);
+}}
+.axis-kpi-val {{
+    font-size: 1.48rem;
+    font-weight: 800;
+    color: #f8fafc;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+}}
+.axis-kpi-label {{
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #7dd3fc;
+    margin-top: 4px;
+    letter-spacing: 0.02em;
+}}
+.axis-kpi-sub {{
+    font-size: 0.71rem;
+    color: #94a3b8;
+    margin-top: 2px;
+}}
+.axis-quickstart-header {{
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #38bdf8;
+    margin: 4px 0 8px 2px;
+}}
+.axis-step-grid {{
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+}}
+.axis-step {{
+    background: rgba(11, 22, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 13px;
+    padding: 14px 16px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    animation: fadeInUp 0.65s ease-out both;
+}}
+.axis-step:hover {{
+    transform: translateY(-3px);
+    border-color: rgba(56, 189, 248, 0.55);
+    box-shadow: 0 10px 22px rgba(0, 180, 216, 0.13);
+}}
+.axis-step-num {{
+    display: inline-block;
+    font-size: 0.70rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.13);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 6px;
+    padding: 2px 8px;
+    margin-bottom: 7px;
+}}
+.axis-step h5 {{
+    margin: 0 0 4px 0;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #f1f5f9;
+}}
+.axis-step p {{
+    margin: 0;
+    font-size: 0.82rem;
+    color: #cbd5e1;
+    line-height: 1.45;
+}}
+.axis-result-banner {{
+    border-radius: 14px;
+    padding: 18px 22px;
+    margin: 12px 0 18px 0;
+    border-left: 5px solid #38bdf8;
+    background: rgba(15, 31, 56, 0.84);
+    backdrop-filter: blur(10px);
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    border-right: 1px solid rgba(148, 163, 184, 0.16);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}}
+.axis-result-ox {{
+    border-left-color: #f59e0b;
+}}
+.axis-card {{
+    background: rgba(13, 24, 44, 0.78);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}}
+.axis-card:hover {{
+    transform: translateY(-3px);
+    border-color: rgba(56, 189, 248, 0.5);
+    box-shadow: 0 8px 22px rgba(0, 180, 216, 0.12);
+}}
+.axis-card h4 {{
+    margin: 0 0 6px 0;
+    color: #f1f5f9;
+    font-size: 1.0rem;
+}}
+.axis-card p {{
+    margin: 0;
+    color: #cbd5e1;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}}
+.axis-drug-tag {{
+    display: inline-block;
+    font-size: 0.74rem;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(56, 189, 248, 0.16);
+    color: #7dd3fc;
+    margin-bottom: 6px;
+    font-weight: 600;
+}}
+.axis-drug-tag-exp {{
+    background: rgba(245, 158, 11, 0.16);
+    color: #fcd34d;
+}}
+.axis-footer {{
+    margin-top: 28px;
+    padding: 18px 22px;
+    border-radius: 14px;
+    background: rgba(9, 18, 34, 0.82);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.82rem;
+    color: #cbd5e1;
+}}
+.axis-footer a {{
+    color: #38bdf8;
+    text-decoration: none;
+    font-weight: 600;
+}}
+.axis-footer a:hover {{
+    text-decoration: underline;
+}}
+.axis-footer-badge {{
+    font-size: 0.71rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.36);
+    border-radius: 999px;
+    padding: 4px 11px;
+}}
+div[data-testid="stMetric"] {{
+    background: rgba(13, 24, 45, 0.82);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    border-radius: 12px;
+    padding: 14px 16px;
+    backdrop-filter: blur(10px);
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}}
+div[data-testid="stMetric"]:hover {{
+    transform: translateY(-2px);
+    border-color: rgba(56, 189, 248, 0.55);
+    box-shadow: 0 8px 20px rgba(0, 180, 216, 0.12);
+}}
+div[data-testid="stMetricLabel"] {{
+    color: #94a3b8 !important;
+    font-size: 0.82rem !important;
+}}
+div[data-testid="stMetricValue"] {{
+    color: #f8fafc !important;
+}}
+button[data-baseweb="tab"] {{
+    background: rgba(13, 24, 45, 0.62) !important;
+    border-radius: 10px 10px 0 0 !important;
+    padding: 9px 16px !important;
+    color: #cbd5e1 !important;
+    font-weight: 500 !important;
+    transition: background 0.18s ease, color 0.18s ease !important;
+}}
+button[data-baseweb="tab"][aria-selected="true"] {{
+    background: rgba(56, 189, 248, 0.18) !important;
+    color: #38bdf8 !important;
+    border-bottom: 2px solid #38bdf8 !important;
+}}
+.stButton > button, .stDownloadButton > button {{
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease !important;
+}}
+.stButton > button:hover, .stDownloadButton > button:hover {{
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(56, 189, 248, 0.22);
+}}
+@media (max-width: 900px) {{
+    .axis-kpi-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+    .axis-step-grid {{ grid-template-columns: 1fr; }}
+    .axis-hero-title {{ font-size: 1.7rem; }}
+}}
+</style>
+"""
+
+
+st.markdown(build_theme_css(load_image_base64(NEURO_BG_PATH)), unsafe_allow_html=True)
 
 # Prefer the cross-platform consensus k=20 model if present, else fallback to v1 model
 CONSENSUS_MODEL = os.path.join(OUT_DIR, "als_consensus_classifier_k20.pkl")
@@ -181,6 +396,9 @@ POOLED_KM_IMG = os.path.join(OUT_DIR, "pooled_n397_survival_km.png")
 POOLED_SUMMARY_CSV = os.path.join(OUT_DIR, "pooled_n397_summary_stats.csv")
 KM_IMG = POOLED_KM_IMG if os.path.exists(POOLED_KM_IMG) else os.path.join(OUT_DIR, "clinical_anchoring_survival_km.png")
 CELL_IMG = os.path.join(OUT_DIR, "celltype_confounding_check.png")
+FIG1_IMG = os.path.join(FIG_DIR, "fig1_discovery_l1000.png")
+FIG2_IMG = os.path.join(FIG_DIR, "fig2_pooled_n397_validation.png")
+FIG3_IMG = os.path.join(FIG_DIR, "fig3_confounding_and_ppi.png")
 
 SUBTYPE_META = {
     1: {
@@ -576,22 +794,57 @@ def main():
 
     st.markdown(
         f"""
-        <div class="axis-hero">
-            <div class="axis-kicker">Team AXIS · Adaptive eXpression & Intervention System</div>
-            <div class="axis-title">Precision Transcriptomic Stratification & Drug Discovery</div>
-            <div class="axis-sub">
-                Cross-platform {n_panel}-gene blood subtyping, pooled non-circular clinical anchoring (GSE112676 + GSE112680, N = 397), cell-type confounding verification, STRING-db PPI bridges, and NB-GLM + log2(CPM) LINCS L1000 drug matching.
-            </div>
-            <div class="axis-pill-row">
-                <span class="axis-pill">Consensus Panel: {n_panel} Genes</span>
-                <span class="axis-pill">CV ROC-AUC: 0.9963</span>
-                <span class="axis-pill">Pooled Dutch ALS: N = 397</span>
-                <span class="axis-pill">Site of Onset χ² = 13.36 (p = 2.58e-4)</span>
-                <span class="axis-pill">KM Survival p = 0.244 (Null)</span>
-                <span class="axis-pill axis-pill-amber">Research Use Only (RUO)</span>
-            </div>
-        </div>
-        """,
+<div class="axis-hero">
+<div class="axis-status-pill">
+<span class="axis-pulse-dot"></span>
+<span>RUO PLATFORM &bull; POOLED N = 397 VALIDATED &bull; BIORXIV PREPRINT SUBMITTED</span>
+</div>
+<div class="axis-hero-title">AXIS &mdash; Adaptive eXpression &amp; Intervention System</div>
+<div class="axis-hero-sub">
+Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enriched <b>ALS-Ox</b> from spinal-enriched <b>ALS-SG</b> to inform targeted Phase II clinical-trial design and signature-reversal drug discovery (strictly Research Use Only).
+</div>
+<div class="axis-kpi-grid">
+<div class="axis-kpi">
+<div class="axis-kpi-val">N = 397</div>
+<div class="axis-kpi-label">External Dutch Validation</div>
+<div class="axis-kpi-sub">GSE112676 (233) + GSE112680 (164)</div>
+</div>
+<div class="axis-kpi">
+<div class="axis-kpi-val">p = 2.58e-4</div>
+<div class="axis-kpi-label">Site-of-Onset Anchoring</div>
+<div class="axis-kpi-sub">&chi;&sup2; = 13.36 &middot; 44.7% vs. 26.3% Bulbar</div>
+</div>
+<div class="axis-kpi">
+<div class="axis-kpi-val">0.9963</div>
+<div class="axis-kpi-label">Cross-Platform CV AUC</div>
+<div class="axis-kpi-sub">Consensus {n_panel}-Gene Panel (&plusmn;0.0074)</div>
+</div>
+<div class="axis-kpi">
+<div class="axis-kpi-val">5</div>
+<div class="axis-kpi-label">FDR-Sig. NB-GLM Hits</div>
+<div class="axis-kpi-sub">ALS-SG L1000 Reversal (Adj. p &lt; 0.05)</div>
+</div>
+</div>
+</div>
+<div class="axis-quickstart-header">Quick Start &mdash; How to Use AXIS</div>
+<div class="axis-step-grid">
+<div class="axis-step">
+<span class="axis-step-num">STEP 01</span>
+<h5>Stratify a Sample or Cohort</h5>
+<p>Score a reference <code>GSE234297</code> whole-blood profile or upload a {n_panel}-gene CSV in <b>Single-Sample Analysis</b>, or assign trial arms via <b>Batch Trial Stratification</b>.</p>
+</div>
+<div class="axis-step">
+<span class="axis-step-num">STEP 02</span>
+<h5>Inspect Drug Reversal &amp; PPI</h5>
+<p>Compare FDR-significant NB-GLM and initial <code>log2(CPM)</code> <code>LINCS_L1000_Chem_Pert_down</code> hits alongside interactive <b>STRING-db</b> mechanistic bridges.</p>
+</div>
+<div class="axis-step">
+<span class="axis-step-num">STEP 03</span>
+<h5>Audit Preprint Validation</h5>
+<p>Open <b>Validation &amp; {n_panel}-Gene Panel</b> to inspect all 3 publication figures, pooled <code>N = 397</code> survival/onset statistics, and cell-type residual AUC.</p>
+</div>
+</div>
+""",
         unsafe_allow_html=True,
     )
 
@@ -822,20 +1075,53 @@ def main():
         m4.metric("Cell-Adjusted Residuals", "AUC = 0.795", "Independent of Cell Counts")
 
         st.write("")
-        v_left, v_right = st.columns(2)
-        with v_left:
-            if os.path.exists(KM_IMG):
-                st.image(
-                    KM_IMG,
-                    caption=(
-                        "Pooled External Clinical Anchoring (GSE112676 N=233 + GSE112680 N=164; N=397 confirmed ALS): "
-                        "ALS-Ox med 2.44 yr vs. ALS-SG med 2.50 yr (Mantel-Haenszel Log-Rank p = 0.244, honest null; "
-                        "censored=0 death, Fisher OR = 1.33, p = 0.379)."
-                    ),
-                )
-        with v_right:
-            if os.path.exists(CELL_IMG):
-                st.image(CELL_IMG, caption="Blood Cell-Type Confounding Check: Cell Counts (0.8825 ± 0.0426) vs. Residual 20-Gene Signal (0.7945 ± 0.1170) vs. Full Panel (1.000)")
+        st.markdown("#### Preprint Figures (300 DPI)")
+        if os.path.exists(FIG1_IMG):
+            st.image(
+                FIG1_IMG,
+                caption=(
+                    "Figure 1. GSE234297 discovery PCA (PC1 64.1% variance, PC2 4.7% variance; ALS-Ox n=57 vs. ALS-SG n=39) "
+                    "and top 5 NB-GLM LINCS_L1000_Chem_Pert_down drug reversal hits for ALS-SG (all Adj. p < 0.05)."
+                ),
+                width="stretch",
+            )
+        if os.path.exists(FIG2_IMG):
+            st.image(
+                FIG2_IMG,
+                caption=(
+                    "Figure 2. Pooled external clinical anchoring in Dutch whole-blood ALS (GSE112676 N=233 + GSE112680 N=164; N=397): "
+                    "Site of Onset χ² = 13.36, p = 2.58e-4; Age at Onset p = 0.891; honest null KM Log-Rank p = 0.244 (med 2.44 vs. 2.50 yr) "
+                    "and Mortality (censored=0) Fisher OR = 1.33, p = 0.379."
+                ),
+                width="stretch",
+            )
+        if os.path.exists(FIG3_IMG):
+            st.image(
+                FIG3_IMG,
+                caption=(
+                    "Figure 3. Blood cell-type confounding check (Cell Counts 0.8825 ± 0.0426 vs. Cell-Type-Adjusted 20-Gene Residuals "
+                    "0.7945 ± 0.1170 vs. Full 20-Gene Panel 1.000) and top 8 verified STRING-db PPI bridges (score >= 0.400)."
+                ),
+                width="stretch",
+            )
+
+        if not (os.path.exists(FIG2_IMG) and os.path.exists(FIG3_IMG)):
+            v_left, v_right = st.columns(2)
+            with v_left:
+                if os.path.exists(KM_IMG):
+                    st.image(
+                        KM_IMG,
+                        caption=(
+                            "Pooled External Clinical Anchoring (GSE112676 N=233 + GSE112680 N=164; N=397 confirmed ALS): "
+                            "ALS-Ox med 2.44 yr vs. ALS-SG med 2.50 yr (Mantel-Haenszel Log-Rank p = 0.244, honest null)."
+                        ),
+                    )
+            with v_right:
+                if os.path.exists(CELL_IMG):
+                    st.image(
+                        CELL_IMG,
+                        caption="Blood Cell-Type Confounding Check: Cell Counts (0.8825 ± 0.0426) vs. Residual 20-Gene Signal (0.7945 ± 0.1170) vs. Full Panel (1.000)",
+                    )
 
         if os.path.exists(POOLED_SUMMARY_CSV):
             st.markdown("#### Pooled N = 397 External Clinical Validation Summary")
@@ -850,6 +1136,21 @@ def main():
             active_panel.sort_values("Model_Weight", key=abs, ascending=False),
             width="stretch",
         )
+
+    st.markdown(
+        """
+<div class="axis-footer">
+<div>
+<b>Keshav Sharma</b> &middot; Team AXIS (Adaptive eXpression &amp; Intervention System)<br>
+ORCID: <a href="https://orcid.org/0009-0009-8578-5444" target="_blank">0009-0009-8578-5444</a> &nbsp;|&nbsp;
+<a href="mailto:ks9460296@gmail.com">ks9460296@gmail.com</a> &nbsp;|&nbsp;
+GitHub: <a href="https://github.com/ks9460296-cpu/AXIS-Precision-ALS" target="_blank">ks9460296-cpu/AXIS-Precision-ALS</a>
+</div>
+<div class="axis-footer-badge">Strict Research Use Only (RUO)</div>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
 
 
 if __name__ == "__main__":
