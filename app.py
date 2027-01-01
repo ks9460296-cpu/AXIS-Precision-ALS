@@ -5,6 +5,7 @@ Strictly Research Use Only (RUO) | Clinical-Trial Stratification & Drug Repurpos
 
 import os
 import gzip
+import json
 import base64
 import pickle
 from datetime import datetime
@@ -35,7 +36,10 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE_DIR, "als_ideathon_outputs")
 ASSETS_DIR = os.path.join(BASE_DIR, "assets")
 FIG_DIR = os.path.join(BASE_DIR, "figures")
-NEURO_BG_PATH = os.path.join(ASSETS_DIR, "neuro_bg.png")
+MODELS_DIR = os.path.join(BASE_DIR, "models")
+NEURO_BG_JPG = os.path.join(ASSETS_DIR, "neuro_bg.jpg")
+NEURO_BG_PATH = NEURO_BG_JPG if os.path.exists(NEURO_BG_JPG) else os.path.join(ASSETS_DIR, "neuro_bg.png")
+PORTABLE_MODEL_JSON = os.path.join(MODELS_DIR, "als_consensus_k20_params.json")
 
 
 @st.cache_data
@@ -47,13 +51,14 @@ def load_image_base64(path: str) -> str:
 
 
 def build_theme_css(bg_b64: str) -> str:
+    bg_mime = "image/jpeg" if NEURO_BG_PATH.lower().endswith((".jpg", ".jpeg")) else "image/png"
     if bg_b64:
         app_bg_css = (
             "background-color: #060b16;\n"
             "background-image:\n"
             "    radial-gradient(circle at 82% 14%, rgba(0, 180, 216, 0.14) 0%, rgba(6, 11, 22, 0.0) 42%),\n"
             "    linear-gradient(180deg, rgba(6, 11, 22, 0.88) 0%, rgba(6, 11, 22, 0.94) 55%, rgba(5, 9, 18, 0.98) 100%),\n"
-            f"    url('data:image/png;base64,{bg_b64}');\n"
+            f"    url('data:{bg_mime};base64,{bg_b64}');\n"
             "background-size: cover;\n"
             "background-position: right top;\n"
             "background-attachment: fixed;\n"
@@ -64,7 +69,7 @@ def build_theme_css(bg_b64: str) -> str:
             "background-image:\n"
             "    linear-gradient(100deg, rgba(6, 11, 22, 0.95) 0%, rgba(10, 24, 48, 0.84) 54%, rgba(8, 28, 52, 0.34) 100%),\n"
             "    radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.18) 0%, rgba(6, 11, 22, 0.0) 55%),\n"
-            f"    url('data:image/png;base64,{bg_b64}');\n"
+            f"    url('data:{bg_mime};base64,{bg_b64}');\n"
             "background-size: cover;\n"
             "background-position: right center;\n"
             "background-repeat: no-repeat;"
@@ -581,8 +586,67 @@ SUBTYPE_META = {
 }
 
 
+class _PortableSelectStep:
+    def __init__(self, n_features: int):
+        self._n = n_features
+
+    def get_support(self) -> np.ndarray:
+        return np.ones(self._n, dtype=bool)
+
+    def transform(self, X):
+        return X.values if hasattr(X, "values") else np.asarray(X, dtype=np.float64)
+
+
+class _PortableScaleStep:
+    def __init__(self, mean: np.ndarray, scale: np.ndarray):
+        self.mean_ = np.asarray(mean, dtype=np.float64)
+        self.scale_ = np.where(np.asarray(scale, dtype=np.float64) == 0.0, 1.0, np.asarray(scale, dtype=np.float64))
+
+    def transform(self, X):
+        arr = X.values if hasattr(X, "values") else np.asarray(X, dtype=np.float64)
+        return (arr - self.mean_) / self.scale_
+
+
+class _PortableLogRegStep:
+    def __init__(self, coef: np.ndarray, intercept: float, classes: np.ndarray):
+        self.coef_ = np.asarray(coef, dtype=np.float64).reshape(1, -1)
+        self.intercept_ = np.array([float(intercept)], dtype=np.float64)
+        self.classes_ = np.asarray(classes, dtype=int)
+
+
+class PortableLogisticPipeline:
+    """Zero-pickle pure-NumPy inference wrapper matching sklearn Pipeline API."""
+
+    def __init__(self, params: dict):
+        sel_ids = [str(e) for e in params["selected_entrez_ids"]]
+        self.named_steps = {
+            "select": _PortableSelectStep(len(sel_ids)),
+            "scale": _PortableScaleStep(params["scaler_mean"], params["scaler_scale"]),
+            "clf": _PortableLogRegStep(params["coef"], params["intercept"], params["classes"]),
+        }
+
+    def predict_proba(self, X) -> np.ndarray:
+        X_sel = self.named_steps["select"].transform(X)
+        X_z = self.named_steps["scale"].transform(X_sel)
+        clf = self.named_steps["clf"]
+        logits = np.clip(X_z @ clf.coef_[0] + clf.intercept_[0], -500.0, 500.0)
+        p1 = 1.0 / (1.0 + np.exp(-logits))
+        return np.column_stack([1.0 - p1, p1])
+
+    def predict(self, X) -> np.ndarray:
+        return (self.predict_proba(X)[:, 1] >= 0.5).astype(int)
+
+
 @st.cache_resource
 def load_default_model(model_path: str):
+    # Prefer portable JSON parameters for default consensus model (zero pickle version drift)
+    if os.path.exists(PORTABLE_MODEL_JSON) and "consensus" in os.path.basename(model_path):
+        try:
+            with open(PORTABLE_MODEL_JSON, "r") as f:
+                params = json.load(f)
+            return PortableLogisticPipeline(params), [str(c) for c in params["selected_entrez_ids"]]
+        except Exception:
+            pass
     with open(model_path, "rb") as f:
         saved = pickle.load(f)
     return saved["pipeline"], [str(c) for c in saved["gene_columns"]]
@@ -1303,6 +1367,7 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
                     xai_preds_df = pd.DataFrame(
                         {
                             "Sample_ID": ref_df.index,
+                            "Predicted_Subtype": ["ALS-SG" if p >= 0.5 else "ALS-Ox" for p in demo_probs],
                             "Prob_ALS_SG": np.round(demo_probs, 4),
                         }
                     )

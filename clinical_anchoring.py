@@ -526,6 +526,16 @@ def render_clinical_anchoring_explorer(
         if predictions_df is not None and not predictions_df.empty and "Predicted_Subtype" not in meta_df.columns:
             pred_copy = predictions_df.copy()
             pred_id_col = next((c for c in pred_copy.columns if c.lower() in {"sample_id", "sample", "id"}), pred_copy.columns[0])
+            if "Predicted_Subtype" not in pred_copy.columns:
+                if "Prob_ALS_SG" in pred_copy.columns:
+                    pred_copy["Predicted_Subtype"] = np.where(
+                        pd.to_numeric(pred_copy["Prob_ALS_SG"], errors="coerce").fillna(0.5) >= 0.5,
+                        "ALS-SG",
+                        "ALS-Ox",
+                    )
+                else:
+                    st.error("Active predictions table lacks both `Predicted_Subtype` and `Prob_ALS_SG`.")
+                    return
             pred_copy["_join_id"] = pred_copy[pred_id_col].astype(str).str.strip()
             meta_df["_join_id"] = meta_df[meta_id_col].astype(str).str.strip()
             active_df = pred_copy[["_join_id", "Predicted_Subtype"]].merge(meta_df, on="_join_id", how="inner")
