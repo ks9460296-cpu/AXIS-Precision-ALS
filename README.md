@@ -1,5 +1,7 @@
 # Team AXIS — Precision ALS Transcriptomic Stratification & Drug Discovery
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25750263.svg)](https://doi.org/10.5281/zenodo.25750263)
+
 **Research Use Only (RUO).** Team AXIS (*Adaptive eXpression & Intervention System*) is a computational research framework for whole-blood transcriptomic stratification, clinical-trial arm enrichment, confounding verification, mechanistic network bridging, and LINCS L1000 therapeutic signature-reversal discovery in sporadic Amyotrophic Lateral Sclerosis (sALS). This repository is strictly intended for preclinical research, translational target discovery, and retrospective clinical-trial design—not for clinical diagnosis, prognosis, or treatment decisions.
 
 ---
@@ -147,3 +149,32 @@ streamlit run app.py
 Released under the [MIT License](LICENSE) — Copyright © 2026 Keshav Sharma / Team AXIS.
 
 **Research Use Only (RUO):** All models, figures, subtype assignments, and compound rankings are computational research outputs derived from public NCBI GEO datasets (`GSE234297`, `GSE112676`, `GSE112680`, `GSE115259`). They are **not** cleared or approved for clinical diagnosis, prognosis, or therapeutic prescribing.
+
+---
+
+## Citation
+
+If you use **AXIS** in your research, please cite the published Zenodo preprint:
+
+- **Author:** Keshav Sharma ([ORCID: 0009-0009-8578-5444](https://orcid.org/0009-0009-8578-5444))
+- **DOI:** [https://doi.org/10.5281/zenodo.25750263](https://doi.org/10.5281/zenodo.25750263)
+
+### APA
+
+```text
+Sharma, K. (2026). AXIS: Cross-Platform Blood Transcriptomic Stratification, External Clinical Anchoring, and Subtype-Matched Drug Repurposing in Sporadic Amyotrophic Lateral Sclerosis. Zenodo. https://doi.org/10.5281/zenodo.25750263
+```
+
+### BibTeX
+
+```bibtex
+@misc{sharma_2026_axis_als,
+  author       = {Sharma, Keshav},
+  title        = {{AXIS: Cross-Platform Blood Transcriptomic Stratification, External Clinical Anchoring, and Subtype-Matched Drug Repurposing in Sporadic Amyotrophic Lateral Sclerosis}},
+  month        = dec,
+  year         = 2026,
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25750263},
+  url          = {https://doi.org/10.5281/zenodo.25750263}
+}
+```

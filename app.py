@@ -100,7 +100,7 @@ section[data-testid="stSidebar"] {{
     -webkit-backdrop-filter: blur(10px);
     animation: fadeInUp 0.55s ease-out both;
 }}
-.axis-status-pill {{
+.axis-status-pill, a.axis-status-pill {{
     display: inline-flex;
     align-items: center;
     gap: 9px;
@@ -112,9 +112,32 @@ section[data-testid="stSidebar"] {{
     font-weight: 700;
     letter-spacing: 0.11em;
     text-transform: uppercase;
-    color: #bae6fd;
+    color: #bae6fd !important;
+    text-decoration: none !important;
     margin-bottom: 14px;
     box-shadow: 0 0 18px rgba(56, 189, 248, 0.16);
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+    cursor: pointer;
+}}
+a.axis-status-pill:hover {{
+    transform: translateY(-1px);
+    background: rgba(8, 34, 64, 0.92);
+    border-color: rgba(56, 189, 248, 0.82);
+    color: #e0f2fe !important;
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.34);
+}}
+div[data-testid="stExpander"] {{
+    background: rgba(11, 22, 42, 0.74);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 14px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    margin-top: 20px;
+    overflow: hidden;
+}}
+div[data-testid="stExpander"] summary {{
+    font-weight: 600;
+    color: #e0f2fe;
 }}
 .axis-pulse-dot {{
     width: 8px;
@@ -795,10 +818,10 @@ def main():
     st.markdown(
         f"""
 <div class="axis-hero">
-<div class="axis-status-pill">
+<a class="axis-status-pill" href="https://zenodo.org/records/25750263" target="_blank" rel="noopener noreferrer">
 <span class="axis-pulse-dot"></span>
-<span>RUO PLATFORM &bull; POOLED N = 397 VALIDATED &bull; BIORXIV PREPRINT SUBMITTED</span>
-</div>
+<span>RUO PLATFORM &bull; POOLED N = 397 VALIDATED &bull; DOI: 10.5281/zenodo.25750263</span>
+</a>
 <div class="axis-hero-title">AXIS &mdash; Adaptive eXpression &amp; Intervention System</div>
 <div class="axis-hero-sub">
 Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enriched <b>ALS-Ox</b> from spinal-enriched <b>ALS-SG</b> to inform targeted Phase II clinical-trial design and signature-reversal drug discovery (strictly Research Use Only).
@@ -1137,14 +1160,40 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
             width="stretch",
         )
 
+    with st.expander("📄 Cite AXIS Preprint (DOI: 10.5281/zenodo.25750263)", expanded=False):
+        st.caption("Use the built-in copy button in the top-right corner of each citation block.")
+        apa_tab, bib_tab = st.tabs(["APA", "BibTeX"])
+        with apa_tab:
+            st.code(
+                "Sharma, K. (2026). AXIS: Cross-Platform Blood Transcriptomic Stratification, "
+                "External Clinical Anchoring, and Subtype-Matched Drug Repurposing in Sporadic "
+                "Amyotrophic Lateral Sclerosis. Zenodo. https://doi.org/10.5281/zenodo.25750263",
+                language="text",
+            )
+        with bib_tab:
+            st.code(
+                """@misc{sharma_2026_axis_als,
+  author       = {Sharma, Keshav},
+  title        = {{AXIS: Cross-Platform Blood Transcriptomic Stratification, External Clinical Anchoring, and Subtype-Matched Drug Repurposing in Sporadic Amyotrophic Lateral Sclerosis}},
+  month        = dec,
+  year         = 2026,
+  publisher    = {Zenodo},
+  doi          = {10.5281/zenodo.25750263},
+  url          = {https://doi.org/10.5281/zenodo.25750263}
+}""",
+                language="bibtex",
+            )
+        st.link_button("Read Published Preprint on Zenodo", "https://zenodo.org/records/25750263")
+
     st.markdown(
         """
 <div class="axis-footer">
 <div>
 <b>Keshav Sharma</b> &middot; Team AXIS (Adaptive eXpression &amp; Intervention System)<br>
-ORCID: <a href="https://orcid.org/0009-0009-8578-5444" target="_blank">0009-0009-8578-5444</a> &nbsp;|&nbsp;
-<a href="mailto:ks9460296@gmail.com">ks9460296@gmail.com</a> &nbsp;|&nbsp;
-GitHub: <a href="https://github.com/ks9460296-cpu/AXIS-Precision-ALS" target="_blank">ks9460296-cpu/AXIS-Precision-ALS</a>
+Zenodo DOI: <a href="https://doi.org/10.5281/zenodo.25750263" target="_blank" rel="noopener noreferrer">10.5281/zenodo.25750263</a> &nbsp;|&nbsp;
+ORCID: <a href="https://orcid.org/0009-0009-8578-5444" target="_blank" rel="noopener noreferrer">0009-0009-8578-5444</a> &nbsp;|&nbsp;
+GitHub: <a href="https://github.com/ks9460296-cpu/AXIS-Precision-ALS" target="_blank" rel="noopener noreferrer">ks9460296-cpu/AXIS-Precision-ALS</a> &nbsp;|&nbsp;
+<a href="mailto:ks9460296@gmail.com">ks9460296@gmail.com</a>
 </div>
 <div class="axis-footer-badge">Strict Research Use Only (RUO)</div>
 </div>
