@@ -20,6 +20,7 @@ from qc_normalizer import (
     read_uploaded_expression_table,
 )
 from qc_dashboard import render_cohort_qc_dashboard
+from xai_explainer import render_sample_xai_explorer
 
 st.set_page_config(
     page_title="AXIS | Adaptive eXpression & Intervention System (RUO)",
@@ -1170,7 +1171,12 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
                 )
                 active_qc_label = "GSE234297 Discovery Cohort (N=96 sALS Demo)"
 
-        strat_tab, qc_tab = st.tabs(["🎯 Trial Stratification & Reports", "📈 Cohort QC & Diagnostics"])
+        strat_tab, qc_tab, xai_tab = st.tabs(
+            ["🎯 Trial Stratification & Reports", "📈 Cohort QC & Diagnostics", "🧠 Explainable AI (XAI)"]
+        )
+
+        xai_input_df = None
+        xai_preds_df = None
 
         with strat_tab:
             if upload_error is not None:
@@ -1223,6 +1229,9 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
                             "Recommended_Trial_Arm": ["Arm A (Withaferin A / Celastrol)" if p == 1 else "Arm B (PHA-767491 Exploratory)" for p in preds],
                         }
                     )
+                    xai_input_df = X_batch
+                    xai_preds_df = res_df
+
                     st.dataframe(res_df, width="stretch")
                     batch_pdf_bytes = generate_ruo_pdf_report(
                         res_df,
@@ -1281,6 +1290,38 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
                 )
             else:
                 st.info("Upload a cohort CSV/TSV matrix above to populate interactive QC diagnostics.")
+
+        with xai_tab:
+            if not (hasattr(pipe, "named_steps") and {"select", "scale", "clf"}.issubset(pipe.named_steps.keys())):
+                st.warning("Active model does not expose select/scale/clf steps for exact linear XAI decomposition.")
+            else:
+                if xai_input_df is None and not ref_df.empty:
+                    xai_input_df = ref_df
+                    demo_probs = pipe.predict_proba(ref_df)[:, 1]
+                    xai_preds_df = pd.DataFrame(
+                        {
+                            "Sample_ID": ref_df.index,
+                            "Prob_ALS_SG": np.round(demo_probs, 4),
+                        }
+                    )
+                    st.caption("Showing XAI attributions for the **GSE234297 Discovery Cohort (N=96 sALS Demo)**. Upload a CSV/TSV matrix above to inspect your cohort.")
+
+                if xai_input_df is not None and not xai_input_df.empty:
+                    X_sel = pipe.named_steps["select"].transform(xai_input_df)
+                    X_z = pipe.named_steps["scale"].transform(X_sel)
+                    clf_step = pipe.named_steps["clf"]
+                    feature_names = active_panel["Gene_Symbol"].astype(str).tolist()[: X_z.shape[1]]
+                    zscore_df = pd.DataFrame(X_z, index=xai_input_df.index, columns=feature_names)
+                    render_sample_xai_explorer(
+                        zscore_df=zscore_df,
+                        predictions_df=xai_preds_df,
+                        model_coefs=clf_step.coef_[0],
+                        intercept=float(clf_step.intercept_[0]),
+                        feature_names=feature_names,
+                        key_prefix="batch_xai",
+                    )
+                else:
+                    st.info("Upload a cohort CSV/TSV matrix above to populate per-sample XAI attributions.")
 
     with tab3:
         st.markdown("#### Subtype-Matched LINCS L1000 Compound Rankings")
