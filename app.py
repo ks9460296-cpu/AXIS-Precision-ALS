@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import streamlit as st
+from report_generator import generate_ruo_pdf_report
 
 st.set_page_config(
     page_title="AXIS | Adaptive eXpression & Intervention System (RUO)",
@@ -417,6 +418,7 @@ PPI_IMG = os.path.join(OUT_DIR, "string_ppi_network.png")
 BENCH_CSV = os.path.join(OUT_DIR, "consensus_panel_benchmark.csv")
 POOLED_KM_IMG = os.path.join(OUT_DIR, "pooled_n397_survival_km.png")
 POOLED_SUMMARY_CSV = os.path.join(OUT_DIR, "pooled_n397_summary_stats.csv")
+POOLED_CSV = os.path.join(OUT_DIR, "pooled_n397_als_clinical_validation.csv")
 KM_IMG = POOLED_KM_IMG if os.path.exists(POOLED_KM_IMG) else os.path.join(OUT_DIR, "clinical_anchoring_survival_km.png")
 CELL_IMG = os.path.join(OUT_DIR, "celltype_confounding_check.png")
 FIG1_IMG = os.path.join(FIG_DIR, "fig1_discovery_l1000.png")
@@ -749,13 +751,37 @@ def render_single_report(sample_label: str, pred: int, conf: float, matched: int
             st.pyplot(fig)
             plt.close(fig)
 
-    report_bytes = build_research_report_md(sample_label, pred, conf, matched, total_n, attr_df)
-    st.download_button(
-        "⬇ Download Research Report (.md)",
-        data=report_bytes,
-        file_name=f"AXIS_Report_{sample_label.replace(' ', '_')}.md",
-        mime="text/markdown",
+    prob_sg_val = conf if pred == 1 else (1.0 - conf)
+    single_res_df = pd.DataFrame(
+        {
+            "Sample_ID": [sample_label],
+            "Predicted_Subtype": ["ALS-SG" if pred == 1 else "ALS-Ox"],
+            "Prob_ALS_SG": [round(prob_sg_val, 4)],
+        }
     )
+    pdf_bytes = generate_ruo_pdf_report(
+        single_res_df,
+        cohort_name=f"Single-Sample Analysis: {sample_label}",
+        gene_coverage_pct=coverage_ratio * 100.0,
+        top_drivers=attr_df if not attr_df.empty else None,
+    )
+    report_bytes = build_research_report_md(sample_label, pred, conf, matched, total_n, attr_df)
+    dl_pdf, dl_md = st.columns([1.25, 1.0])
+    with dl_pdf:
+        st.download_button(
+            "📄 Download Executive RUO Report (PDF)",
+            data=pdf_bytes,
+            file_name=f"AXIS_RUO_Report_{sample_label.replace(' ', '_')}.pdf",
+            mime="application/pdf",
+            type="primary",
+        )
+    with dl_md:
+        st.download_button(
+            "⬇ Download Research Report (.md)",
+            data=report_bytes,
+            file_name=f"AXIS_Report_{sample_label.replace(' ', '_')}.md",
+            mime="text/markdown",
+        )
 
 
 def main():
@@ -1024,12 +1050,51 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
                     }
                 )
                 st.dataframe(res_df, width="stretch")
-                st.download_button(
-                    "⬇ Download Stratified Trial Assignments (.csv)",
-                    data=res_df.to_csv(index=False).encode("utf-8"),
-                    file_name="AXIS_Batch_Trial_Stratification.csv",
-                    mime="text/csv",
+                coverage_pct = 100.0 * len(matched_eids) / max(n_panel, 1)
+                batch_pdf_bytes = generate_ruo_pdf_report(
+                    res_df,
+                    cohort_name=f"Batch Matrix: {batch_file.name}",
+                    gene_coverage_pct=coverage_pct,
+                    top_drivers=active_panel,
                 )
+                b_pdf_col, b_csv_col = st.columns([1.25, 1.0])
+                with b_pdf_col:
+                    st.download_button(
+                        "📄 Download Executive RUO Report (PDF)",
+                        data=batch_pdf_bytes,
+                        file_name="AXIS_Batch_Executive_RUO_Report.pdf",
+                        mime="application/pdf",
+                        type="primary",
+                        key="batch_pdf_dl",
+                    )
+                with b_csv_col:
+                    st.download_button(
+                        "⬇ Download Stratified Trial Assignments (.csv)",
+                        data=res_df.to_csv(index=False).encode("utf-8"),
+                        file_name="AXIS_Batch_Trial_Stratification.csv",
+                        mime="text/csv",
+                        key="batch_csv_dl",
+                    )
+        elif os.path.exists(POOLED_CSV):
+            st.caption(
+                "No CSV uploaded yet — preview the branded 3-page Executive RUO PDF using the "
+                "validated pooled Dutch whole-blood ALS cohort (GSE112676 + GSE112680, N = 397)."
+            )
+            pooled_demo_df = pd.read_csv(POOLED_CSV)
+            demo_pdf_bytes = generate_ruo_pdf_report(
+                pooled_demo_df,
+                cohort_name="Pooled Dutch ALS Validation (GSE112676 + GSE112680)",
+                gene_coverage_pct=100.0,
+                top_drivers=active_panel,
+            )
+            st.download_button(
+                "📄 Download Executive RUO Report (PDF) — Pooled N = 397 Demo",
+                data=demo_pdf_bytes,
+                file_name="AXIS_Pooled_N397_Executive_RUO_Report.pdf",
+                mime="application/pdf",
+                type="primary",
+                key="pooled_demo_pdf_dl",
+            )
 
     with tab3:
         st.markdown("#### Subtype-Matched LINCS L1000 Compound Rankings")
