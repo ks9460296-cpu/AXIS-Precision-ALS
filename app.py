@@ -14,10 +14,12 @@ import matplotlib.pyplot as plt
 import streamlit as st
 from report_generator import generate_ruo_pdf_report
 from qc_normalizer import (
+    ENTREZ_TO_HGNC,
     evaluate_tissue_and_panel_qc,
     normalize_expression_matrix,
     read_uploaded_expression_table,
 )
+from qc_dashboard import render_cohort_qc_dashboard
 
 st.set_page_config(
     page_title="AXIS | Adaptive eXpression & Intervention System (RUO)",
@@ -605,6 +607,29 @@ def load_cohort_reference(gene_cols: tuple):
     return log_cpm.reindex(list(gene_cols), fill_value=0).T
 
 
+@st.cache_data
+def load_demo_qc_matrix(panel_pairs: tuple) -> pd.DataFrame:
+    """Return GSE234297 sALS log2(CPM+1) matrix (HGNC symbols x samples) incl. 6 erythroid QC markers."""
+    if not os.path.exists(GZ_PATH):
+        return pd.DataFrame()
+    with gzip.open(GZ_PATH, "rt") as f:
+        df = pd.read_csv(f, sep=None, engine="python", index_col=0)
+    case_cols = [c for c in df.columns if "case" in c.lower() or "als" in c.lower()]
+    df = df[case_cols].apply(pd.to_numeric, errors="coerce").fillna(0.0)
+    df.index = df.index.astype(str).str.strip()
+    cpm = df.div(df.sum(axis=0).replace(0.0, 1.0), axis=1) * 1e6
+    log_cpm = np.log2(cpm + 1.0)
+
+    eid_to_sym = {str(eid).strip(): str(sym).strip().upper() for eid, sym in panel_pairs}
+    for eid in ("3039", "3040", "3043", "3042", "212", "2993"):
+        eid_to_sym.setdefault(eid, ENTREZ_TO_HGNC[eid])
+
+    present_eids = [eid for eid in eid_to_sym if eid in log_cpm.index]
+    sub = log_cpm.loc[present_eids].copy()
+    sub.index = pd.Index([eid_to_sym[eid] for eid in present_eids], name="Gene_Symbol")
+    return sub.groupby(level=0).mean()
+
+
 def extract_active_panel_from_model(pipe, gene_cols: list, panel_df: pd.DataFrame) -> pd.DataFrame:
     if hasattr(pipe, "named_steps") and "select" in pipe.named_steps:
         mask = pipe.named_steps["select"].get_support()
@@ -1107,16 +1132,55 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
             type=["csv", "tsv", "txt"],
             key="batch_csv",
         )
+
+        # Normalize uploaded matrix once (or fall back to GSE234297 demo cohort for instant QC exploration)
+        active_qc_mat = None
+        active_qc_summary = None
+        active_qc_label = None
+        upload_error = None
+
         if batch_file is not None:
             try:
                 raw_mat = read_uploaded_expression_table(batch_file)
-                norm_mat, prep_rep = normalize_expression_matrix(raw_mat, panel_symbols)
-                qc = evaluate_tissue_and_panel_qc(norm_mat, panel_symbols, prep_rep)
-                render_qc_status_bar(qc, key_prefix="batch_qc")
+                active_qc_mat, prep_rep = normalize_expression_matrix(raw_mat, panel_symbols)
+                active_qc_summary = evaluate_tissue_and_panel_qc(active_qc_mat, panel_symbols, prep_rep)
+                active_qc_label = f"Uploaded: {batch_file.name}"
+            except Exception as exc:
+                upload_error = str(exc)
+        else:
+            panel_pairs = tuple(zip(active_panel["Entrez_ID"].astype(str), active_panel["Gene_Symbol"].astype(str)))
+            demo_mat = load_demo_qc_matrix(panel_pairs)
+            if not demo_mat.empty:
+                active_qc_mat = demo_mat
+                active_qc_summary = evaluate_tissue_and_panel_qc(
+                    demo_mat,
+                    panel_symbols,
+                    {
+                        "orientation_fixed": False,
+                        "ensembl_mapped_count": 0,
+                        "entrez_mapped_count": int(demo_mat.shape[0]),
+                        "duplicate_genes_collapsed": 0,
+                        "non_numeric_cols_dropped": 0,
+                        "missing_values_imputed": 0,
+                        "raw_counts_normalized": True,
+                        "normalization_method": "log2(CPM + 1) (GSE234297 demo)",
+                        "n_samples": int(demo_mat.shape[1]),
+                        "n_genes": int(demo_mat.shape[0]),
+                    },
+                )
+                active_qc_label = "GSE234297 Discovery Cohort (N=96 sALS Demo)"
 
-                if qc["coverage_status"] != "BLOCKED":
+        strat_tab, qc_tab = st.tabs(["🎯 Trial Stratification & Reports", "📈 Cohort QC & Diagnostics"])
+
+        with strat_tab:
+            if upload_error is not None:
+                st.error(f"Could not parse cohort matrix in memory: {upload_error}")
+            elif batch_file is not None and active_qc_mat is not None and active_qc_summary is not None:
+                render_qc_status_bar(active_qc_summary, key_prefix="batch_qc")
+
+                if active_qc_summary["coverage_status"] != "BLOCKED":
                     # Map normalized HGNC symbols -> model Entrez IDs
-                    mat = norm_mat.copy()
+                    mat = active_qc_mat.copy()
                     mat.index = [sym_to_entrez.get(str(idx).upper(), str(idx)) for idx in mat.index]
                     mat = mat.groupby(mat.index).mean()
 
@@ -1163,7 +1227,7 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
                     batch_pdf_bytes = generate_ruo_pdf_report(
                         res_df,
                         cohort_name=f"Batch Matrix: {batch_file.name}",
-                        gene_coverage_pct=qc["coverage_pct"],
+                        gene_coverage_pct=active_qc_summary["coverage_pct"],
                         top_drivers=active_panel,
                     )
                     b_pdf_col, b_csv_col = st.columns([1.25, 1.0])
@@ -1184,28 +1248,39 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
                             mime="text/csv",
                             key="batch_csv_dl",
                         )
-            except Exception as exc:
-                st.error(f"Could not parse cohort matrix in memory: {exc}")
-        elif os.path.exists(POOLED_CSV):
-            st.caption(
-                "No CSV uploaded yet — preview the branded 3-page Executive RUO PDF using the "
-                "validated pooled Dutch whole-blood ALS cohort (GSE112676 + GSE112680, N = 397)."
-            )
-            pooled_demo_df = pd.read_csv(POOLED_CSV)
-            demo_pdf_bytes = generate_ruo_pdf_report(
-                pooled_demo_df,
-                cohort_name="Pooled Dutch ALS Validation (GSE112676 + GSE112680)",
-                gene_coverage_pct=100.0,
-                top_drivers=active_panel,
-            )
-            st.download_button(
-                "📄 Download Executive RUO Report (PDF) — Pooled N = 397 Demo",
-                data=demo_pdf_bytes,
-                file_name="AXIS_Pooled_N397_Executive_RUO_Report.pdf",
-                mime="application/pdf",
-                type="primary",
-                key="pooled_demo_pdf_dl",
-            )
+            elif os.path.exists(POOLED_CSV):
+                st.caption(
+                    "No CSV uploaded yet — preview the branded 3-page Executive RUO PDF using the "
+                    "validated pooled Dutch whole-blood ALS cohort (GSE112676 + GSE112680, N = 397)."
+                )
+                pooled_demo_df = pd.read_csv(POOLED_CSV)
+                demo_pdf_bytes = generate_ruo_pdf_report(
+                    pooled_demo_df,
+                    cohort_name="Pooled Dutch ALS Validation (GSE112676 + GSE112680)",
+                    gene_coverage_pct=100.0,
+                    top_drivers=active_panel,
+                )
+                st.download_button(
+                    "📄 Download Executive RUO Report (PDF) — Pooled N = 397 Demo",
+                    data=demo_pdf_bytes,
+                    file_name="AXIS_Pooled_N397_Executive_RUO_Report.pdf",
+                    mime="application/pdf",
+                    type="primary",
+                    key="pooled_demo_pdf_dl",
+                )
+
+        with qc_tab:
+            if upload_error is not None:
+                st.error(f"Could not render QC diagnostics: {upload_error}")
+            elif active_qc_mat is not None and active_qc_summary is not None:
+                render_cohort_qc_dashboard(
+                    active_qc_mat,
+                    panel_symbols,
+                    active_qc_summary,
+                    cohort_label=active_qc_label or "Cohort",
+                )
+            else:
+                st.info("Upload a cohort CSV/TSV matrix above to populate interactive QC diagnostics.")
 
     with tab3:
         st.markdown("#### Subtype-Matched LINCS L1000 Compound Rankings")
