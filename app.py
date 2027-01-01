@@ -22,6 +22,7 @@ from qc_normalizer import (
 from qc_dashboard import render_cohort_qc_dashboard
 from xai_explainer import render_sample_xai_explorer
 from deg_explorer import render_deg_explorer
+from clinical_anchoring import render_clinical_anchoring_explorer
 
 st.set_page_config(
     page_title="AXIS | Adaptive eXpression & Intervention System (RUO)",
@@ -1399,67 +1400,78 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
         m4.metric("Cell-Adjusted Residuals", "AUC = 0.795", "Independent of Cell Counts")
 
         st.write("")
-        st.markdown("#### Preprint Figures (300 DPI)")
-        if os.path.exists(FIG1_IMG):
-            st.image(
-                FIG1_IMG,
-                caption=(
-                    "Figure 1. GSE234297 discovery PCA (PC1 64.1% variance, PC2 4.7% variance; ALS-Ox n=57 vs. ALS-SG n=39) "
-                    "and top 5 NB-GLM LINCS_L1000_Chem_Pert_down drug reversal hits for ALS-SG (all Adj. p < 0.05)."
-                ),
-                width="stretch",
-            )
-        if os.path.exists(FIG2_IMG):
-            st.image(
-                FIG2_IMG,
-                caption=(
-                    "Figure 2. Pooled external clinical anchoring in Dutch whole-blood ALS (GSE112676 N=233 + GSE112680 N=164; N=397): "
-                    "Site of Onset χ² = 13.36, p = 2.58e-4; Age at Onset p = 0.891; honest null KM Log-Rank p = 0.244 (med 2.44 vs. 2.50 yr) "
-                    "and Mortality (censored=0) Fisher OR = 1.33, p = 0.379."
-                ),
-                width="stretch",
-            )
-        if os.path.exists(FIG3_IMG):
-            st.image(
-                FIG3_IMG,
-                caption=(
-                    "Figure 3. Blood cell-type confounding check (Cell Counts 0.8825 ± 0.0426 vs. Cell-Type-Adjusted 20-Gene Residuals "
-                    "0.7945 ± 0.1170 vs. Full 20-Gene Panel 1.000) and top 8 verified STRING-db PPI bridges (score >= 0.400)."
-                ),
-                width="stretch",
-            )
-
-        if not (os.path.exists(FIG2_IMG) and os.path.exists(FIG3_IMG)):
-            v_left, v_right = st.columns(2)
-            with v_left:
-                if os.path.exists(KM_IMG):
-                    st.image(
-                        KM_IMG,
-                        caption=(
-                            "Pooled External Clinical Anchoring (GSE112676 N=233 + GSE112680 N=164; N=397 confirmed ALS): "
-                            "ALS-Ox med 2.44 yr vs. ALS-SG med 2.50 yr (Mantel-Haenszel Log-Rank p = 0.244, honest null)."
-                        ),
-                    )
-            with v_right:
-                if os.path.exists(CELL_IMG):
-                    st.image(
-                        CELL_IMG,
-                        caption="Blood Cell-Type Confounding Check: Cell Counts (0.8825 ± 0.0426) vs. Residual 20-Gene Signal (0.7945 ± 0.1170) vs. Full Panel (1.000)",
-                    )
-
-        if os.path.exists(POOLED_SUMMARY_CSV):
-            st.markdown("#### Pooled N = 397 External Clinical Validation Summary")
-            st.dataframe(pd.read_csv(POOLED_SUMMARY_CSV), width="stretch")
-
-        if os.path.exists(BENCH_CSV):
-            st.markdown("#### Cross-Platform Consensus Panel Benchmark (k = 10, 20, 30, 50)")
-            st.dataframe(pd.read_csv(BENCH_CSV), width="stretch")
-
-        st.markdown(f"#### Active {n_panel}-Gene Biomarker Panel")
-        st.dataframe(
-            active_panel.sort_values("Model_Weight", key=abs, ascending=False),
-            width="stretch",
+        val_clin_tab, val_figs_tab = st.tabs(
+            ["📊 Interactive Clinical Anchoring (N=397 + Custom CSV)", "🖼️ Preprint Figures & Panel"]
         )
+
+        with val_clin_tab:
+            render_clinical_anchoring_explorer(
+                predictions_df=xai_preds_df,
+                key_prefix="tab5_clin",
+            )
+
+        with val_figs_tab:
+            st.markdown("#### Preprint Figures (300 DPI)")
+            if os.path.exists(FIG1_IMG):
+                st.image(
+                    FIG1_IMG,
+                    caption=(
+                        "Figure 1. GSE234297 discovery PCA (PC1 64.1% variance, PC2 4.7% variance; ALS-Ox n=57 vs. ALS-SG n=39) "
+                        "and top 5 NB-GLM LINCS_L1000_Chem_Pert_down drug reversal hits for ALS-SG (all Adj. p < 0.05)."
+                    ),
+                    width="stretch",
+                )
+            if os.path.exists(FIG2_IMG):
+                st.image(
+                    FIG2_IMG,
+                    caption=(
+                        "Figure 2. Pooled external clinical anchoring in Dutch whole-blood ALS (GSE112676 N=233 + GSE112680 N=164; N=397): "
+                        "Site of Onset χ² = 13.36, p = 2.58e-4; Age at Onset p = 0.891; honest null KM Log-Rank p = 0.244 (med 2.44 vs. 2.50 yr) "
+                        "and Mortality (censored=0) Fisher OR = 1.33, p = 0.379."
+                    ),
+                    width="stretch",
+                )
+            if os.path.exists(FIG3_IMG):
+                st.image(
+                    FIG3_IMG,
+                    caption=(
+                        "Figure 3. Blood cell-type confounding check (Cell Counts 0.8825 ± 0.0426 vs. Cell-Type-Adjusted 20-Gene Residuals "
+                        "0.7945 ± 0.1170 vs. Full 20-Gene Panel 1.000) and top 8 verified STRING-db PPI bridges (score >= 0.400)."
+                    ),
+                    width="stretch",
+                )
+
+            if not (os.path.exists(FIG2_IMG) and os.path.exists(FIG3_IMG)):
+                v_left, v_right = st.columns(2)
+                with v_left:
+                    if os.path.exists(KM_IMG):
+                        st.image(
+                            KM_IMG,
+                            caption=(
+                                "Pooled External Clinical Anchoring (GSE112676 N=233 + GSE112680 N=164; N=397 confirmed ALS): "
+                                "ALS-Ox med 2.44 yr vs. ALS-SG med 2.50 yr (Mantel-Haenszel Log-Rank p = 0.244, honest null)."
+                            ),
+                        )
+                with v_right:
+                    if os.path.exists(CELL_IMG):
+                        st.image(
+                            CELL_IMG,
+                            caption="Blood Cell-Type Confounding Check: Cell Counts (0.8825 ± 0.0426) vs. Residual 20-Gene Signal (0.7945 ± 0.1170) vs. Full Panel (1.000)",
+                        )
+
+            if os.path.exists(POOLED_SUMMARY_CSV):
+                st.markdown("#### Pooled N = 397 External Clinical Validation Summary")
+                st.dataframe(pd.read_csv(POOLED_SUMMARY_CSV), width="stretch")
+
+            if os.path.exists(BENCH_CSV):
+                st.markdown("#### Cross-Platform Consensus Panel Benchmark (k = 10, 20, 30, 50)")
+                st.dataframe(pd.read_csv(BENCH_CSV), width="stretch")
+
+            st.markdown(f"#### Active {n_panel}-Gene Biomarker Panel")
+            st.dataframe(
+                active_panel.sort_values("Model_Weight", key=abs, ascending=False),
+                width="stretch",
+            )
 
     with st.expander("📄 Cite AXIS Preprint (DOI: 10.5281/zenodo.25750263)", expanded=False):
         st.caption("Use the built-in copy button in the top-right corner of each citation block.")
