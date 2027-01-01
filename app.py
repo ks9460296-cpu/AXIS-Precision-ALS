@@ -21,6 +21,7 @@ from qc_normalizer import (
 )
 from qc_dashboard import render_cohort_qc_dashboard
 from xai_explainer import render_sample_xai_explorer
+from deg_explorer import render_deg_explorer
 
 st.set_page_config(
     page_title="AXIS | Adaptive eXpression & Intervention System (RUO)",
@@ -1324,46 +1325,54 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
                     st.info("Upload a cohort CSV/TSV matrix above to populate per-sample XAI attributions.")
 
     with tab3:
-        st.markdown("#### Subtype-Matched LINCS L1000 Compound Rankings")
-        st.markdown("##### NB-GLM Raw-Count Hits (DESeq2-Style Median-of-Ratios, `11_nb_glm_deg_l1000.py`)")
-        nb_left, nb_right = st.columns(2)
-        with nb_left:
-            st.markdown("###### ALS-SG / Interferon-Stress (All Adj. p < 0.05)")
-            render_drug_cards(SUBTYPE_META[1]["nb_glm_drugs"])
-        with nb_right:
-            st.markdown("###### ALS-Ox / Vascular-Immune (Exploratory · Adj. p = 0.0989)")
-            render_drug_cards(SUBTYPE_META[0]["nb_glm_drugs"])
+        drug_subtab, deg_subtab = st.tabs(
+            ["💊 LINCS L1000 Drug Candidates", "🌋 NB-GLM Volcano & MA Explorer"]
+        )
 
-        st.markdown("##### Initial log2(CPM) Hits (`02_map_and_repurpose.py`)")
-        c_left, c_right = st.columns(2)
-        with c_left:
-            st.markdown("###### ALS-SG / Interferon-Stress (Validated FDR < 0.05)")
-            render_drug_cards(SUBTYPE_META[1]["drugs"])
-        with c_right:
-            st.markdown("###### ALS-Ox / Vascular-Immune (Exploratory · Adj. p = 0.108)")
-            render_drug_cards(SUBTYPE_META[0]["drugs"])
+        with drug_subtab:
+            st.markdown("#### Subtype-Matched LINCS L1000 Compound Rankings")
+            st.markdown("##### NB-GLM Raw-Count Hits (DESeq2-Style Median-of-Ratios, `11_nb_glm_deg_l1000.py`)")
+            nb_left, nb_right = st.columns(2)
+            with nb_left:
+                st.markdown("###### ALS-SG / Interferon-Stress (All Adj. p < 0.05)")
+                render_drug_cards(SUBTYPE_META[1]["nb_glm_drugs"])
+            with nb_right:
+                st.markdown("###### ALS-Ox / Vascular-Immune (Exploratory · Adj. p = 0.0989)")
+                render_drug_cards(SUBTYPE_META[0]["nb_glm_drugs"])
 
-        if os.path.exists(NB_DRUGS_CSV):
-            st.markdown("#### NB-GLM LINCS L1000 Perturbation Table")
-            nb_df = pd.read_csv(NB_DRUGS_CSV)
-            nb_filter = st.multiselect(
-                "Filter NB-GLM Hits by Subtype:",
-                options=nb_df["Subtype"].unique().tolist(),
-                default=nb_df["Subtype"].unique().tolist(),
-                key="nb_sub_filter",
-            )
-            st.dataframe(nb_df[nb_df["Subtype"].isin(nb_filter)], width="stretch")
+            st.markdown("##### Initial log2(CPM) Hits (`02_map_and_repurpose.py`)")
+            c_left, c_right = st.columns(2)
+            with c_left:
+                st.markdown("###### ALS-SG / Interferon-Stress (Validated FDR < 0.05)")
+                render_drug_cards(SUBTYPE_META[1]["drugs"])
+            with c_right:
+                st.markdown("###### ALS-Ox / Vascular-Immune (Exploratory · Adj. p = 0.108)")
+                render_drug_cards(SUBTYPE_META[0]["drugs"])
 
-        if os.path.exists(DRUGS_CSV):
-            st.markdown("#### Initial log2(CPM) LINCS L1000 Perturbation Table")
-            drugs_df = pd.read_csv(DRUGS_CSV)
-            sub_filter = st.multiselect(
-                "Filter log2(CPM) Hits by Subtype:",
-                options=drugs_df["Subtype"].unique().tolist(),
-                default=drugs_df["Subtype"].unique().tolist(),
-                key="cpm_sub_filter",
-            )
-            st.dataframe(drugs_df[drugs_df["Subtype"].isin(sub_filter)], width="stretch")
+            if os.path.exists(NB_DRUGS_CSV):
+                st.markdown("#### NB-GLM LINCS L1000 Perturbation Table")
+                nb_df = pd.read_csv(NB_DRUGS_CSV)
+                nb_filter = st.multiselect(
+                    "Filter NB-GLM Hits by Subtype:",
+                    options=nb_df["Subtype"].unique().tolist(),
+                    default=nb_df["Subtype"].unique().tolist(),
+                    key="nb_sub_filter",
+                )
+                st.dataframe(nb_df[nb_df["Subtype"].isin(nb_filter)], width="stretch")
+
+            if os.path.exists(DRUGS_CSV):
+                st.markdown("#### Initial log2(CPM) LINCS L1000 Perturbation Table")
+                drugs_df = pd.read_csv(DRUGS_CSV)
+                sub_filter = st.multiselect(
+                    "Filter log2(CPM) Hits by Subtype:",
+                    options=drugs_df["Subtype"].unique().tolist(),
+                    default=drugs_df["Subtype"].unique().tolist(),
+                    key="cpm_sub_filter",
+                )
+                st.dataframe(drugs_df[drugs_df["Subtype"].isin(sub_filter)], width="stretch")
+
+        with deg_subtab:
+            render_deg_explorer(key_prefix="tab3_deg")
 
     with tab4:
         st.markdown("#### STRING-db Mechanistic Bridges (Blood Panel ↔ ALS & Drug Targets)")
