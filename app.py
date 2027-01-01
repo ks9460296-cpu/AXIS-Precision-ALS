@@ -13,6 +13,11 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import streamlit as st
 from report_generator import generate_ruo_pdf_report
+from qc_normalizer import (
+    evaluate_tissue_and_panel_qc,
+    normalize_expression_matrix,
+    read_uploaded_expression_table,
+)
 
 st.set_page_config(
     page_title="AXIS | Adaptive eXpression & Intervention System (RUO)",
@@ -347,6 +352,18 @@ div[data-testid="stExpander"] summary {{
     border: 1px solid rgba(245, 158, 11, 0.36);
     border-radius: 999px;
     padding: 4px 11px;
+}}
+.axis-privacy-badge {{
+    background: rgba(6, 42, 40, 0.74);
+    border: 1px solid rgba(20, 184, 166, 0.44);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 0.79rem;
+    line-height: 1.42;
+    color: #99f6e4;
+    margin: 8px 0 10px 0;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
 }}
 div[data-testid="stMetric"] {{
     background: rgba(13, 24, 45, 0.82);
@@ -784,6 +801,69 @@ def render_single_report(sample_label: str, pred: int, conf: float, matched: int
         )
 
 
+def render_privacy_badge():
+    st.markdown(
+        """
+<div class="axis-privacy-badge">
+🔒 <b>Zero-Retention Mode:</b> Uploaded cohorts are processed strictly in ephemeral RAM and never written to disk or logged.
+</div>
+""",
+        unsafe_allow_html=True,
+    )
+
+
+def render_qc_status_bar(qc: dict, key_prefix: str = "qc"):
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric(
+        "Gene Coverage",
+        f"{qc['coverage_pct']:.1f}%",
+        f"{qc['matched_count']}/{qc['total_panel_genes']} · {qc['coverage_status']}",
+    )
+    c2.metric(
+        "Ensembl IDs Mapped",
+        str(qc["ensembl_mapped_count"]),
+        f"Entrez: {qc['entrez_mapped_count']} · Transposed: {'Yes' if qc['orientation_fixed'] else 'No'}",
+    )
+    c3.metric(
+        "Normalization Applied",
+        "log2(CPM+1)" if qc["raw_counts_normalized"] else "Pre-normalized",
+        qc["normalization_method"],
+    )
+    tg_status = qc["tissue_guardrail_status"]
+    tg_detail = (
+        f"Erythroid med: {qc['erythroid_median_expr']:.2f}"
+        if qc["erythroid_median_expr"] is not None
+        else ("No QC markers" if tg_status == "NOT_ASSESSED" else "0/6 markers found")
+    )
+    c4.metric("Tissue Guardrail", tg_status, tg_detail)
+
+    if qc["coverage_status"] == "BLOCKED":
+        st.error(
+            f"QC BLOCKED: Only {qc['matched_count']}/{qc['total_panel_genes']} consensus genes "
+            f"({qc['coverage_pct']:.1f}%) matched (<50% threshold). Verify gene IDs before scoring."
+        )
+    elif qc["warnings"]:
+        st.warning("QC Warnings detected — expand details below before interpreting results.")
+
+    with st.expander("🔍 View Detailed Normalization & Tissue QC Report", expanded=False):
+        st.markdown(
+            f"- **Samples × Genes (after cleaning):** `{qc['n_samples']} × {qc['n_genes']}`\n"
+            f"- **Matrix Orientation Auto-Transposed:** `{qc['orientation_fixed']}`\n"
+            f"- **Ensembl / Entrez IDs Mapped Offline:** `{qc['ensembl_mapped_count']}` / `{qc['entrez_mapped_count']}`\n"
+            f"- **Duplicate Symbols Collapsed (mean):** `{qc['duplicate_genes_collapsed']}`\n"
+            f"- **Non-Numeric Columns Dropped / NaNs Imputed:** `{qc['non_numeric_cols_dropped']}` / `{qc['missing_values_imputed']}`\n"
+            f"- **Normalization:** {qc['normalization_method']}\n"
+            f"- **Erythroid Markers Detected:** `{', '.join(qc['erythroid_markers_found']) if qc['erythroid_markers_found'] else 'None'}`"
+        )
+        if qc["missing_genes"]:
+            st.markdown(f"- **Missing Panel Genes ({len(qc['missing_genes'])}):** `{', '.join(qc['missing_genes'])}`")
+        if qc["warnings"]:
+            for w in qc["warnings"]:
+                st.markdown(f"- **Warning:** {w}")
+        else:
+            st.markdown("- **Status:** All panel and tissue guardrails passed with zero warnings.")
+
+
 def main():
     if not os.path.exists(DEFAULT_MODEL_PATH):
         st.error(f"Model file missing at {DEFAULT_MODEL_PATH}. Run 03 or 08 script first.")
@@ -795,6 +875,12 @@ def main():
 
     with st.sidebar:
         st.markdown("### 🧬 Team AXIS Controls")
+        render_privacy_badge()
+        if st.button("🗑️ Purge Session Data", width="stretch", help="Immediately clear all uploaded matrices, predictions, and ephemeral session state."):
+            st.session_state.clear()
+            st.rerun()
+
+        st.divider()
         st.caption(
             "Dynamic N-gene architecture: hot-swap a retrained `.pkl` and panel `.csv` "
             "(20 → 50 → 100+ genes) without changing any code."
@@ -898,7 +984,8 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
     )
 
     ref_df = load_cohort_reference(tuple(gene_cols))
-    sym_to_entrez = dict(zip(active_panel["Gene_Symbol"], active_panel["Entrez_ID"]))
+    sym_to_entrez = {str(s).strip().upper(): str(e).strip() for s, e in zip(active_panel["Gene_Symbol"], active_panel["Entrez_ID"])}
+    panel_symbols = active_panel["Gene_Symbol"].astype(str).tolist()
 
     tab1, tab2, tab3, tab4, tab5 = st.tabs(
         [
@@ -913,11 +1000,11 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
     with tab1:
         mode = st.radio(
             "Select Input Mode:",
-            ["Upload External Sample CSV", "Inspect GSE234297 Reference Sample"],
+            ["Upload External Sample CSV/TSV", "Inspect GSE234297 Reference Sample"],
             horizontal=True,
         )
 
-        if mode == "Upload External Sample CSV":
+        if mode == "Upload External Sample CSV/TSV":
             col_dl, col_up = st.columns([1, 2])
             with col_dl:
                 st.markdown("#### 1. Template Format")
@@ -929,40 +1016,55 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
                     mime="text/csv",
                 )
             with col_up:
-                st.markdown("#### 2. Upload Sample Expression CSV")
+                st.markdown("#### 2. Upload Sample Expression CSV / TSV")
+                render_privacy_badge()
                 uploaded = st.file_uploader(
-                    "Columns required: Entrez_ID or Gene_Symbol, plus Log2_CPM_Expression",
-                    type=["csv"],
+                    "Accepts HGNC symbols, Ensembl IDs (with or without .version), or Entrez IDs; raw counts auto-normalized to log2(CPM+1).",
+                    type=["csv", "tsv", "txt"],
                     key="single_csv",
                 )
 
             if uploaded is not None:
-                df_in = pd.read_csv(uploaded)
-                if "Log2_CPM_Expression" not in df_in.columns:
-                    st.error("CSV must contain a 'Log2_CPM_Expression' column.")
-                else:
-                    if "Entrez_ID" not in df_in.columns and "Gene_Symbol" in df_in.columns:
-                        df_in["Entrez_ID"] = df_in["Gene_Symbol"].astype(str).str.strip().map(sym_to_entrez)
+                try:
+                    raw_in = read_uploaded_expression_table(uploaded)
+                    if "Log2_CPM_Expression" in raw_in.columns:
+                        id_col = "Gene_Symbol" if "Gene_Symbol" in raw_in.columns else (
+                            "Entrez_ID" if "Entrez_ID" in raw_in.columns else raw_in.columns[0]
+                        )
+                        tmp_df = pd.DataFrame(
+                            {uploaded.name: pd.to_numeric(raw_in["Log2_CPM_Expression"], errors="coerce").values},
+                            index=raw_in[id_col].astype(str).values,
+                        )
+                        norm_df, prep_rep = normalize_expression_matrix(tmp_df, panel_symbols)
+                    else:
+                        norm_df, prep_rep = normalize_expression_matrix(raw_in, panel_symbols)
 
-                    row_vec = pd.Series(0.0, index=gene_cols)
-                    if not ref_df.empty:
-                        for eid in active_panel["Entrez_ID"]:
-                            if eid in ref_df.columns:
-                                row_vec[eid] = float(ref_df[eid].median())
+                    qc = evaluate_tissue_and_panel_qc(norm_df, panel_symbols, prep_rep)
+                    render_qc_status_bar(qc, key_prefix="single_qc")
 
-                    matched = 0
-                    for _, r in df_in.iterrows():
-                        eid = str(r.get("Entrez_ID", "")).strip()
-                        if eid in row_vec.index:
-                            row_vec[eid] = float(r["Log2_CPM_Expression"])
-                            matched += 1
+                    if qc["coverage_status"] != "BLOCKED":
+                        sample_col = norm_df.columns[0]
+                        row_vec = pd.Series(0.0, index=gene_cols)
+                        if not ref_df.empty:
+                            for eid in active_panel["Entrez_ID"]:
+                                if eid in ref_df.columns:
+                                    row_vec[eid] = float(ref_df[eid].median())
 
-                    row_df = pd.DataFrame([row_vec], columns=gene_cols)
-                    pred = int(pipe.predict(row_df)[0])
-                    prob_sg = float(pipe.predict_proba(row_df)[0, 1])
-                    conf = prob_sg if pred == 1 else (1.0 - prob_sg)
-                    attr_df = compute_gene_attributions(pipe, row_df, active_panel)
-                    render_single_report(uploaded.name, pred, conf, matched, n_panel, attr_df)
+                        matched = 0
+                        for sym, val in norm_df[sample_col].items():
+                            eid = sym_to_entrez.get(str(sym).upper())
+                            if eid and eid in row_vec.index and np.isfinite(val):
+                                row_vec[eid] = float(val)
+                                matched += 1
+
+                        row_df = pd.DataFrame([row_vec], columns=gene_cols)
+                        pred = int(pipe.predict(row_df)[0])
+                        prob_sg = float(pipe.predict_proba(row_df)[0, 1])
+                        conf = prob_sg if pred == 1 else (1.0 - prob_sg)
+                        attr_df = compute_gene_attributions(pipe, row_df, active_panel)
+                        render_single_report(uploaded.name, pred, conf, matched, n_panel, attr_df)
+                except Exception as exc:
+                    st.error(f"Could not parse expression file in memory: {exc}")
 
         else:
             if ref_df.empty:
@@ -990,91 +1092,100 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
             f"""
             <div class="axis-card">
                 <h4>Clinical Trial Arm Stratification (Multi-Sample Matrix)</h4>
-                <p>Upload a wide CSV matrix (first column: <code>Gene_Symbol</code> or <code>Entrez_ID</code>; remaining columns: sample IDs) to assign an entire cohort using the active <b>{n_panel}-gene panel</b>.</p>
+                <p>Upload a CSV/TSV matrix (genes-as-rows <i>or</i> samples-as-rows; supports HGNC symbols, Ensembl <code>ENSG...version</code>, or Entrez IDs). Raw RNA-seq counts are auto-normalized to <code>log2(CPM + 1)</code> in ephemeral RAM.</p>
             </div>
             """,
             unsafe_allow_html=True,
         )
+        render_privacy_badge()
         apply_z = st.checkbox(
             "Apply Cross-Platform Z-Score Alignment (recommended for external microarray / NextSeq cohorts)",
             value=True,
         )
-        batch_file = st.file_uploader("Upload Multi-Sample Cohort Matrix (.csv)", type=["csv"], key="batch_csv")
+        batch_file = st.file_uploader(
+            "Upload Multi-Sample Cohort Matrix (.csv / .tsv / .txt)",
+            type=["csv", "tsv", "txt"],
+            key="batch_csv",
+        )
         if batch_file is not None:
-            mat = pd.read_csv(batch_file, index_col=0)
-            mat.index = mat.index.astype(str).str.strip()
-            mat.index = [sym_to_entrez.get(idx, idx) for idx in mat.index]
-            mat = mat.groupby(mat.index).mean()
+            try:
+                raw_mat = read_uploaded_expression_table(batch_file)
+                norm_mat, prep_rep = normalize_expression_matrix(raw_mat, panel_symbols)
+                qc = evaluate_tissue_and_panel_qc(norm_mat, panel_symbols, prep_rep)
+                render_qc_status_bar(qc, key_prefix="batch_qc")
 
-            panel_eids = active_panel["Entrez_ID"].tolist()
-            matched_eids = [e for e in panel_eids if e in mat.index]
-            st.info(f"Detected **{mat.shape[1]} samples** · Matched **{len(matched_eids)} / {n_panel}** active biomarkers.")
+                if qc["coverage_status"] != "BLOCKED":
+                    # Map normalized HGNC symbols -> model Entrez IDs
+                    mat = norm_mat.copy()
+                    mat.index = [sym_to_entrez.get(str(idx).upper(), str(idx)) for idx in mat.index]
+                    mat = mat.groupby(mat.index).mean()
 
-            if len(matched_eids) == 0:
-                st.error("No panel biomarkers matched the first column (use HGNC symbols or Entrez IDs).")
-            else:
-                sub = mat.loc[matched_eids].apply(pd.to_numeric, errors="coerce").fillna(0)
-                if apply_z and not ref_df.empty and sub.shape[1] >= 3:
-                    ext_mean = sub.mean(axis=1)
-                    ext_std = sub.std(axis=1) + 1e-8
-                    sub = sub.sub(ext_mean, axis=0).div(ext_std, axis=0)
+                    panel_eids = active_panel["Entrez_ID"].tolist()
+                    matched_eids = [e for e in panel_eids if e in mat.index]
+
+                    sub = mat.loc[matched_eids].apply(pd.to_numeric, errors="coerce").fillna(0)
+                    if apply_z and not ref_df.empty and sub.shape[1] >= 3:
+                        ext_mean = sub.mean(axis=1)
+                        ext_std = sub.std(axis=1) + 1e-8
+                        sub = sub.sub(ext_mean, axis=0).div(ext_std, axis=0)
+                        for eid in sub.index:
+                            if eid in ref_df.columns:
+                                sub.loc[eid] = sub.loc[eid] * (ref_df[eid].std() + 1e-8) + ref_df[eid].mean()
+
+                    X_batch = pd.DataFrame(0.0, index=sub.columns, columns=gene_cols)
+                    if not ref_df.empty:
+                        for eid in panel_eids:
+                            if eid in ref_df.columns:
+                                X_batch[eid] = float(ref_df[eid].median())
                     for eid in sub.index:
-                        if eid in ref_df.columns:
-                            sub.loc[eid] = sub.loc[eid] * (ref_df[eid].std() + 1e-8) + ref_df[eid].mean()
+                        if eid in X_batch.columns:
+                            X_batch[eid] = sub.loc[eid].values
 
-                X_batch = pd.DataFrame(0.0, index=sub.columns, columns=gene_cols)
-                if not ref_df.empty:
-                    for eid in panel_eids:
-                        if eid in ref_df.columns:
-                            X_batch[eid] = float(ref_df[eid].median())
-                for eid in sub.index:
-                    if eid in X_batch.columns:
-                        X_batch[eid] = sub.loc[eid].values
+                    preds = pipe.predict(X_batch)
+                    probs = pipe.predict_proba(X_batch)[:, 1]
+                    n_sg = int((preds == 1).sum())
+                    n_ox = int((preds == 0).sum())
 
-                preds = pipe.predict(X_batch)
-                probs = pipe.predict_proba(X_batch)[:, 1]
-                n_sg = int((preds == 1).sum())
-                n_ox = int((preds == 0).sum())
+                    b1, b2, b3 = st.columns(3)
+                    b1.metric("Total Samples Stratified", len(preds))
+                    b2.metric("ALS-SG (Arm A: Withaferin A)", f"{n_sg} ({n_sg/len(preds):.1%})")
+                    b3.metric("ALS-Ox (Arm B: Exploratory)", f"{n_ox} ({n_ox/len(preds):.1%})")
 
-                b1, b2, b3 = st.columns(3)
-                b1.metric("Total Samples Stratified", len(preds))
-                b2.metric("ALS-SG (Arm A: Withaferin A)", f"{n_sg} ({n_sg/len(preds):.1%})")
-                b3.metric("ALS-Ox (Arm B: Exploratory)", f"{n_ox} ({n_ox/len(preds):.1%})")
-
-                res_df = pd.DataFrame(
-                    {
-                        "Sample_ID": X_batch.index,
-                        "Predicted_Subtype": ["ALS-SG / Interferon-Stress" if p == 1 else "ALS-Ox / Vascular-Immune" for p in preds],
-                        "Prob_ALS_SG": np.round(probs, 4),
-                        "Recommended_Trial_Arm": ["Arm A (Withaferin A / Celastrol)" if p == 1 else "Arm B (PHA-767491 Exploratory)" for p in preds],
-                    }
-                )
-                st.dataframe(res_df, width="stretch")
-                coverage_pct = 100.0 * len(matched_eids) / max(n_panel, 1)
-                batch_pdf_bytes = generate_ruo_pdf_report(
-                    res_df,
-                    cohort_name=f"Batch Matrix: {batch_file.name}",
-                    gene_coverage_pct=coverage_pct,
-                    top_drivers=active_panel,
-                )
-                b_pdf_col, b_csv_col = st.columns([1.25, 1.0])
-                with b_pdf_col:
-                    st.download_button(
-                        "📄 Download Executive RUO Report (PDF)",
-                        data=batch_pdf_bytes,
-                        file_name="AXIS_Batch_Executive_RUO_Report.pdf",
-                        mime="application/pdf",
-                        type="primary",
-                        key="batch_pdf_dl",
+                    res_df = pd.DataFrame(
+                        {
+                            "Sample_ID": X_batch.index,
+                            "Predicted_Subtype": ["ALS-SG / Interferon-Stress" if p == 1 else "ALS-Ox / Vascular-Immune" for p in preds],
+                            "Prob_ALS_SG": np.round(probs, 4),
+                            "Recommended_Trial_Arm": ["Arm A (Withaferin A / Celastrol)" if p == 1 else "Arm B (PHA-767491 Exploratory)" for p in preds],
+                        }
                     )
-                with b_csv_col:
-                    st.download_button(
-                        "⬇ Download Stratified Trial Assignments (.csv)",
-                        data=res_df.to_csv(index=False).encode("utf-8"),
-                        file_name="AXIS_Batch_Trial_Stratification.csv",
-                        mime="text/csv",
-                        key="batch_csv_dl",
+                    st.dataframe(res_df, width="stretch")
+                    batch_pdf_bytes = generate_ruo_pdf_report(
+                        res_df,
+                        cohort_name=f"Batch Matrix: {batch_file.name}",
+                        gene_coverage_pct=qc["coverage_pct"],
+                        top_drivers=active_panel,
                     )
+                    b_pdf_col, b_csv_col = st.columns([1.25, 1.0])
+                    with b_pdf_col:
+                        st.download_button(
+                            "📄 Download Executive RUO Report (PDF)",
+                            data=batch_pdf_bytes,
+                            file_name="AXIS_Batch_Executive_RUO_Report.pdf",
+                            mime="application/pdf",
+                            type="primary",
+                            key="batch_pdf_dl",
+                        )
+                    with b_csv_col:
+                        st.download_button(
+                            "⬇ Download Stratified Trial Assignments (.csv)",
+                            data=res_df.to_csv(index=False).encode("utf-8"),
+                            file_name="AXIS_Batch_Trial_Stratification.csv",
+                            mime="text/csv",
+                            key="batch_csv_dl",
+                        )
+            except Exception as exc:
+                st.error(f"Could not parse cohort matrix in memory: {exc}")
         elif os.path.exists(POOLED_CSV):
             st.caption(
                 "No CSV uploaded yet — preview the branded 3-page Executive RUO PDF using the "
