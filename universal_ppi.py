@@ -552,9 +552,10 @@ def render_universal_ppi_section(universal_results: Optional[dict] = None) -> No
             key="universal_ppi_topn",
         )
     with c3:
+        rec_anchors = str(results.get("recommended_ppi_anchors", ""))
         anchor_text = st.text_input(
             "Optional Anchor / Target Proteins (comma-separated)",
-            value="",
+            value=rec_anchors,
             placeholder="e.g., TP53, EGFR, TARDBP, RELA",
             key="universal_ppi_anchors",
         )

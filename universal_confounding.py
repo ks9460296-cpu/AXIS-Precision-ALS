@@ -524,12 +524,16 @@ def render_universal_confounding_section(universal_results: Optional[dict] = Non
         "peer-review `10_celltype_confounding_check.py`). Strictly Research Use Only (RUO)."
     )
 
+    preset_options = list(TISSUE_LINEAGE_PRESETS.keys())
+    rec_preset = str(results.get("recommended_tissue_preset", preset_options[0]))
+    default_preset_idx = preset_options.index(rec_preset) if rec_preset in preset_options else 0
+
     c_preset, c_btn = st.columns([1.4, 1.8])
     with c_preset:
         preset_name = st.selectbox(
             "Tissue Lineage Preset",
-            options=list(TISSUE_LINEAGE_PRESETS.keys()),
-            index=0,
+            options=preset_options,
+            index=default_preset_idx,
             key="universal_conf_preset",
         )
     with c_btn:

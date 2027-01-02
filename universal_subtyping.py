@@ -696,19 +696,28 @@ def render_universal_subtyping_tab() -> None:
             key="universal_transpose_toggle",
         )
     else:
-        d_col1, d_col2 = st.columns([1.4, 2.0])
+        from demo_case_studies import DEMO_COHORT_OPTIONS
+
+        demo_keys = list(DEMO_COHORT_OPTIONS.keys())
+        demo_labels = [str(DEMO_COHORT_OPTIONS[k]["picker_label"]) for k in demo_keys]
+        d_col1, d_col2 = st.columns([2.1, 1.1])
         with d_col1:
+            selected_demo_label = st.selectbox(
+                "Select Built-In Demo Cohort",
+                options=demo_labels,
+                index=0,
+                key="universal_demo_picker",
+            )
+            selected_demo_key = demo_keys[demo_labels.index(selected_demo_label)]
+        with d_col2:
+            st.markdown("<div style='height: 1.65rem;'></div>", unsafe_allow_html=True)
             load_demo = st.button(
-                "Load Demo Cohort (GSE234297)",
+                "Load Demo Cohort",
                 key="universal_load_demo_btn",
                 width="stretch",
                 type="primary",
             )
-        with d_col2:
-            st.caption(
-                "Loads the built-in **GSE234297 sALS whole-blood RNA-seq cohort** (N = 96 cases, "
-                "offline Entrez → HGNC symbol mapping) for instant end-to-end testing."
-            )
+        st.caption(str(DEMO_COHORT_OPTIONS[selected_demo_key]["caption"]))
 
     c_hvg, c_kmode, c_kfixed = st.columns([1.8, 1.2, 1.0])
     with c_hvg:
@@ -743,17 +752,32 @@ def render_universal_subtyping_tab() -> None:
         "universal_biomarker_panel",
         "universal_confounding",
     )
+    DOWNSTREAM_WIDGET_KEYS = (
+        "universal_conf_preset",
+        "universal_ppi_anchors",
+    )
 
-    def _clear_downstream_state() -> None:
+    def _clear_downstream_state(reset_widgets: bool = False) -> None:
         for _k in DOWNSTREAM_KEYS:
             st.session_state.pop(_k, None)
+        if reset_widgets:
+            for _wk in DOWNSTREAM_WIDGET_KEYS:
+                st.session_state.pop(_wk, None)
 
     # Track active dataset source in session state so switching controls updates cleanly
     if load_demo:
-        if st.session_state.get("universal_source") != "demo":
-            _clear_downstream_state()
+        from demo_case_studies import DEMO_COHORT_OPTIONS
+
+        demo_meta = DEMO_COHORT_OPTIONS[selected_demo_key]
+        prev_demo_key = st.session_state.get("universal_demo_key")
+        if st.session_state.get("universal_source") != "demo" or prev_demo_key != selected_demo_key:
+            _clear_downstream_state(reset_widgets=True)
         st.session_state["universal_source"] = "demo"
-        st.session_state["universal_source_label"] = "GSE234297 sALS Whole-Blood Cohort (N=96)"
+        st.session_state["universal_demo_key"] = selected_demo_key
+        st.session_state["universal_source_label"] = str(demo_meta["source_label"])
+        st.session_state["universal_is_synthetic"] = bool(demo_meta["is_synthetic"])
+        st.session_state["universal_recommended_tissue_preset"] = str(demo_meta["recommended_tissue_preset"])
+        st.session_state["universal_recommended_ppi_anchors"] = str(demo_meta["recommended_ppi_anchors"])
         st.session_state.pop("universal_uploaded_bytes", None)
     elif uploaded is not None:
         raw_bytes = uploaded.getvalue()
@@ -763,11 +787,15 @@ def render_universal_subtyping_tab() -> None:
             or st.session_state.get("universal_uploaded_name") != uploaded.name
             or prev_bytes != raw_bytes
         ):
-            _clear_downstream_state()
+            _clear_downstream_state(reset_widgets=True)
         st.session_state["universal_source"] = "upload"
         st.session_state["universal_source_label"] = uploaded.name
         st.session_state["universal_uploaded_bytes"] = raw_bytes
         st.session_state["universal_uploaded_name"] = uploaded.name
+        st.session_state["universal_is_synthetic"] = False
+        st.session_state["universal_recommended_tissue_preset"] = "Whole Blood / PBMC"
+        st.session_state["universal_recommended_ppi_anchors"] = ""
+        st.session_state.pop("universal_demo_key", None)
 
     source = st.session_state.get("universal_source")
     if not source:
@@ -778,12 +806,37 @@ def render_universal_subtyping_tab() -> None:
         return
 
     # Load raw DataFrame according to active source
+    is_synthetic = False
+    recommended_tissue_preset = "Whole Blood / PBMC"
+    recommended_ppi_anchors = ""
+
     if source == "demo":
-        raw_df = load_gse234297_demo_matrix()
-        if raw_df.empty:
-            st.error("Demo cohort `GSE234297_gene_raw_counts.txt.gz` not found in the repository.")
-            return
-        cohort_label = st.session_state.get("universal_source_label", "GSE234297 Demo Cohort")
+        active_demo_key = st.session_state.get("universal_demo_key", "als_gse234297")
+        if active_demo_key == "oncology_tumor":
+            from demo_case_studies import build_oncology_tumor_benchmark
+
+            raw_df, dmeta = build_oncology_tumor_benchmark()
+            cohort_label = str(dmeta["label"])
+            is_synthetic = bool(dmeta["is_synthetic"])
+            recommended_tissue_preset = str(dmeta["recommended_tissue_preset"])
+            recommended_ppi_anchors = str(dmeta["recommended_ppi_anchors"])
+        elif active_demo_key == "alzheimers_cns":
+            from demo_case_studies import build_alzheimers_cns_benchmark
+
+            raw_df, dmeta = build_alzheimers_cns_benchmark()
+            cohort_label = str(dmeta["label"])
+            is_synthetic = bool(dmeta["is_synthetic"])
+            recommended_tissue_preset = str(dmeta["recommended_tissue_preset"])
+            recommended_ppi_anchors = str(dmeta["recommended_ppi_anchors"])
+        else:
+            raw_df = load_gse234297_demo_matrix()
+            if raw_df.empty:
+                st.error("Demo cohort `GSE234297_gene_raw_counts.txt.gz` not found in the repository.")
+                return
+            cohort_label = st.session_state.get("universal_source_label", "GSE234297 Demo Cohort")
+            is_synthetic = False
+            recommended_tissue_preset = "Whole Blood / PBMC"
+            recommended_ppi_anchors = ""
     elif source == "geo":
         raw_df = st.session_state.get("universal_geo_matrix", pd.DataFrame())
         if raw_df is None or raw_df.empty:
@@ -837,6 +890,10 @@ def render_universal_subtyping_tab() -> None:
 
     # Persist structured results and clear downstream outputs whenever cohort or clustering changes
     results["cohort_label"] = cohort_label
+    results["is_synthetic"] = is_synthetic
+    results["recommended_tissue_preset"] = recommended_tissue_preset
+    results["recommended_ppi_anchors"] = recommended_ppi_anchors
+
     new_sig = (
         source,
         cohort_label,
@@ -845,10 +902,27 @@ def render_universal_subtyping_tab() -> None:
         int(results["selected_k"]),
         tuple(results["assignments_df"]["Cluster"].astype(str).tolist()),
     )
-    if st.session_state.get("universal_results_signature") != new_sig:
-        _clear_downstream_state()
+    prev_sig = st.session_state.get("universal_results_signature")
+    if prev_sig != new_sig:
+        cohort_changed = (prev_sig is None) or (prev_sig[:2] != new_sig[:2])
+        _clear_downstream_state(reset_widgets=cohort_changed)
         st.session_state["universal_results_signature"] = new_sig
     st.session_state["universal_results"] = results
+
+    if is_synthetic:
+        st.markdown(
+            """
+            <div style="padding:10px 14px; border-radius:10px; margin-bottom:0.85rem;
+                        background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45);
+                        border-left:4px solid #F59E0B; color:#FDE68A; font-size:0.86rem; line-height:1.45;">
+                ℹ️ <b>Synthetic HGNC Benchmark for Workflow Evaluation</b> — upload your own CSV or fetch a live
+                <code>GSE</code> accession above for real cohort analysis.
+                Recommended Tissue Preset: <code>{preset}</code> &nbsp;•&nbsp;
+                Recommended PPI Anchors: <code>{anchors}</code>
+            </div>
+            """.format(preset=recommended_tissue_preset, anchors=recommended_ppi_anchors),
+            unsafe_allow_html=True,
+        )
 
     # 4-card KPI row
     k1, k2, k3, k4 = st.columns(4)

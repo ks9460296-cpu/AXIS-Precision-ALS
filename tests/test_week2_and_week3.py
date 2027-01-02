@@ -22,6 +22,7 @@ from streamlit.testing.v1 import AppTest
 import api
 import auth_gate as ag
 import client_intake as ci
+import demo_case_studies as dcs
 import geo_fetcher as gf
 import universal_biomarker_panel as ubp
 import universal_confounding as uconf
@@ -285,6 +286,55 @@ def test_fastapi_endpoints_and_api_key_gating(monkeypatch):
     assert client.post("/v1/predict/als", json=pred_payload).status_code == 401
     assert client.post("/v1/predict/als", json=pred_payload, headers={"X-API-Key": "WRONG"}).status_code == 401
     assert client.post("/v1/predict/als", json=pred_payload, headers={"X-API-Key": minted["access_key"]}).status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Day 23: demo_case_studies.py (Multi-Disease Synthetic HGNC Benchmarks)
+# ---------------------------------------------------------------------------
+
+
+def test_oncology_and_alzheimers_benchmarks_subtyping_and_confounding():
+    cases = [
+        (
+            dcs.build_oncology_tumor_benchmark,
+            "Solid Tumor Microenvironment",
+            "TP53, EGFR, STAT1, ESR1",
+            {"ESR1", "GATA3", "MKI67", "CXCL9", "STAT1", "CD3D", "EPCAM"},
+        ),
+        (
+            dcs.build_alzheimers_cns_benchmark,
+            "CNS / Brain Tissue",
+            "APP, MAPT, APOE, TREM2",
+            {"TREM2", "TYROBP", "GFAP", "RBFOX3", "SYN1", "APOE", "MBP"},
+        ),
+    ]
+    for builder, expected_preset, expected_anchors, required_genes in cases:
+        df, meta = builder()
+        assert df.shape[1] == 48
+        assert 120 <= df.shape[0] <= 160
+        assert meta["is_synthetic"] is True
+        assert meta["recommended_tissue_preset"] == expected_preset
+        assert meta["recommended_ppi_anchors"] == expected_anchors
+        assert required_genes.issubset(set(df.index))
+        assert df.index.is_unique
+
+        sub_res = usub.run_universal_subtyping(df, n_hvg=2000, k_mode="auto")
+        assert sub_res["selected_k"] == 2
+        assert sub_res["best_silhouette"] > 0.35
+
+        panel_genes = sub_res["markers_by_cluster"]["Cluster_1"]["Gene"].head(20).tolist()
+        conf_res = uconf.run_celltype_confounding_check(
+            expr_df=sub_res["norm_expr_df"],
+            cluster_labels=sub_res["assignments_df"]["Cluster"].tolist(),
+            panel_genes=panel_genes,
+            tissue_preset=expected_preset,
+            n_splits=5,
+        )
+        assert conf_res["status"] == "ok"
+        assert len(conf_res["detected_lineages"]) >= 4
+        assert 0.0 < conf_res["mean_r2_explained"] < 0.95
+        resid_auc = conf_res["cv_results"]["Cell-Type-Adjusted Residuals Alone"]["mean"]
+        assert resid_auc > 0.75
 
 
 # ---------------------------------------------------------------------------
