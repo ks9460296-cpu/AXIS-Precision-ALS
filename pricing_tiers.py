@@ -8,8 +8,26 @@ Strictly Research Use Only (RUO) — Clinical-Trial Stratification & Drug Discov
 Zero patient/consumer wording.
 """
 
+import os
+
 import pandas as pd
 import streamlit as st
+
+_SAMPLE_PDF_PATH = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "docs",
+    "AXIS_Sample_Client_Report.pdf",
+)
+
+
+@st.cache_data(show_spinner=False)
+def _load_sample_client_pdf_bytes() -> bytes:
+    if os.path.exists(_SAMPLE_PDF_PATH):
+        with open(_SAMPLE_PDF_PATH, "rb") as f:
+            return f.read()
+    from sample_deliverable import build_sample_client_report_pdf
+
+    return build_sample_client_report_pdf(output_path=None)
 
 MAILTO_TIER2 = (
     "mailto:ks9460296@gmail.com"
@@ -342,6 +360,44 @@ def render_pricing_and_services_tab() -> None:
         )
 
     st.markdown("<div style='height:18px;'></div>", unsafe_allow_html=True)
+    sc_left, sc_right = st.columns([2.35, 1.0], gap="medium")
+    with sc_left:
+        st.markdown(
+            '<div class="axis-card" style="border-left:4px solid #00D4FF; padding:16px 20px; '
+            'background:linear-gradient(120deg, rgba(0,119,182,0.16) 0%, rgba(10,22,44,0.82) 100%);">'
+            '<div style="font-size:0.70rem; font-weight:800; letter-spacing:0.08em; color:#7CE8FF; margin-bottom:4px;">'
+            'SAMPLE DELIVERABLE PREVIEW • 5 PAGES • 300-DPI FIGURES'
+            '</div>'
+            '<h4 style="margin:0 0 6px 0; color:#F8FAFC;">Inspect Before You Book — Sample Client Deliverable</h4>'
+            '<p style="margin:0; color:#CBD5E1; font-size:0.84rem; line-height:1.48;">'
+            'Download the complete 5-page branded <b>Sporadic ALS Benchmark PDF</b> (N = 96 discovery + N = 397 pooled validation): '
+            'Executive Cover &amp; 4-KPI Summary • Fig 1 Discovery PCA &amp; Top 5 NB-GLM LINCS L1000 Drug Hits • '
+            'Fig 2 External Clinical Anchoring &amp; Honest Null KM Survival • Fig 3 Cell-Type Confounding Audit, PBMC Guardrail &amp; STRING-db PPI Bridges • '
+            'Reproducible Methods, Zero-Retention Privacy &amp; RUO Governance.'
+            '</p>'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+    with sc_right:
+        st.markdown("<div style='height:1.15rem;'></div>", unsafe_allow_html=True)
+        try:
+            sample_pdf_bytes = _load_sample_client_pdf_bytes()
+            st.download_button(
+                "📄 Download Sample Client Report (PDF)",
+                data=sample_pdf_bytes,
+                file_name="AXIS_Sample_Client_Report.pdf",
+                mime="application/pdf",
+                type="primary",
+                width="stretch",
+                key="pricing_dl_sample_pdf",
+            )
+            st.caption(
+                f"5-page RUO PDF • {len(sample_pdf_bytes) / 1024:.0f} KB • Verified repo figures",
+            )
+        except Exception as exc:
+            st.warning(f"Could not prepare sample PDF: {exc}")
+
+    st.markdown("<div style='height:14px;'></div>", unsafe_allow_html=True)
     st.markdown("#### Deliverables & Turnaround Comparison")
 
     price_row = (
