@@ -25,6 +25,7 @@ from xai_explainer import render_sample_xai_explorer
 from deg_explorer import render_deg_explorer
 from clinical_anchoring import render_clinical_anchoring_explorer
 from universal_subtyping import render_universal_subtyping_tab
+from pricing_tiers import render_pricing_and_services_tab
 
 st.set_page_config(
     page_title="AXIS | Adaptive eXpression & Intervention System (RUO)",
@@ -1080,7 +1081,7 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
     sym_to_entrez = {str(s).strip().upper(): str(e).strip() for s, e in zip(active_panel["Gene_Symbol"], active_panel["Entrez_ID"])}
     panel_symbols = active_panel["Gene_Symbol"].astype(str).tolist()
 
-    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
+    tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs(
         [
             "🔬 Single-Sample Analysis",
             "📊 Batch Trial Stratification",
@@ -1088,6 +1089,7 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
             "🕸️ Mechanistic PPI (STRING-db)",
             f"🧬 Validation & {n_panel}-Gene Panel",
             "🧬 AXIS Universal (Any Disease)",
+            "💼 AXIS Pro & Services",
         ]
     )
 
@@ -1542,6 +1544,9 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
 
     with tab6:
         render_universal_subtyping_tab()
+
+    with tab7:
+        render_pricing_and_services_tab()
 
     with st.expander("📄 Cite AXIS Preprint (DOI: 10.5281/zenodo.25750263)", expanded=False):
         st.caption("Use the built-in copy button in the top-right corner of each citation block.")
