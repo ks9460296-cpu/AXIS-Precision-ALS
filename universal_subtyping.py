@@ -642,27 +642,61 @@ def render_universal_subtyping_tab() -> None:
         unsafe_allow_html=True,
     )
 
-    col_up, col_demo = st.columns([2.2, 1.0])
-    with col_up:
-        uploaded = st.file_uploader(
-            "Upload Expression Matrix (CSV or TSV)",
-            type=["csv", "tsv", "txt"],
-            key="universal_matrix_upload",
-            help="Accepts raw integer/expected counts or log-normalized matrices. Auto-detects delimiter and orientation.",
-        )
-    with col_demo:
-        st.markdown("<div style='height: 1.55rem;'></div>", unsafe_allow_html=True)
-        load_demo = st.button(
-            "Load Demo Cohort (GSE234297)",
-            key="universal_load_demo_btn",
-            width="stretch",
-            type="primary",
-        )
+    source_mode = st.radio(
+        "Cohort Data Source",
+        [
+            "Upload CSV/TSV",
+            "Fetch from NCBI GEO (GSE...)",
+            "Built-In Demo Cohort",
+        ],
+        horizontal=True,
+        index=0,
+        key="universal_source_radio",
+    )
+
+    uploaded = None
+    load_demo = False
+    transpose_flag = False
+
+    if source_mode == "Upload CSV/TSV":
+        col_up, col_opt = st.columns([2.2, 1.0])
+        with col_up:
+            uploaded = st.file_uploader(
+                "Upload Expression Matrix (CSV or TSV)",
+                type=["csv", "tsv", "txt"],
+                key="universal_matrix_upload",
+                help="Accepts raw integer/expected counts or log-normalized matrices. Auto-detects delimiter and orientation.",
+            )
+        with col_opt:
+            st.markdown("<div style='height: 1.75rem;'></div>", unsafe_allow_html=True)
+            transpose_flag = st.checkbox(
+                "Transpose matrix (samples × genes → genes × samples)",
+                value=False,
+                key="universal_transpose_toggle",
+            )
+    elif source_mode == "Fetch from NCBI GEO (GSE...)":
+        from geo_fetcher import render_geo_fetcher_panel
+
+        render_geo_fetcher_panel()
         transpose_flag = st.checkbox(
-            "Transpose matrix (samples × genes → genes × samples)",
+            "Transpose fetched matrix (samples × genes → genes × samples)",
             value=False,
             key="universal_transpose_toggle",
         )
+    else:
+        d_col1, d_col2 = st.columns([1.4, 2.0])
+        with d_col1:
+            load_demo = st.button(
+                "Load Demo Cohort (GSE234297)",
+                key="universal_load_demo_btn",
+                width="stretch",
+                type="primary",
+            )
+        with d_col2:
+            st.caption(
+                "Loads the built-in **GSE234297 sALS whole-blood RNA-seq cohort** (N = 96 cases, "
+                "offline Entrez → HGNC symbol mapping) for instant end-to-end testing."
+            )
 
     c_hvg, c_kmode, c_kfixed = st.columns([1.8, 1.2, 1.0])
     with c_hvg:
@@ -705,8 +739,8 @@ def render_universal_subtyping_tab() -> None:
     source = st.session_state.get("universal_source")
     if not source:
         st.info(
-            "Upload a CSV/TSV expression matrix above or click **Load Demo Cohort (GSE234297)** "
-            "to run automated molecular subtyping, silhouette optimization, and marker gene discovery."
+            "Select a data source above — upload a CSV/TSV matrix, fetch a public `GSE...` cohort from NCBI GEO, "
+            "or switch to **Built-In Demo Cohort** to run automated molecular subtyping."
         )
         return
 
@@ -717,6 +751,12 @@ def render_universal_subtyping_tab() -> None:
             st.error("Demo cohort `GSE234297_gene_raw_counts.txt.gz` not found in the repository.")
             return
         cohort_label = st.session_state.get("universal_source_label", "GSE234297 Demo Cohort")
+    elif source == "geo":
+        raw_df = st.session_state.get("universal_geo_matrix", pd.DataFrame())
+        if raw_df is None or raw_df.empty:
+            st.warning("No GEO expression matrix loaded yet. Fetch a cohort and click **Load Matrix into AXIS Universal**.")
+            return
+        cohort_label = st.session_state.get("universal_source_label", "NCBI GEO Cohort")
     else:
         raw_bytes = st.session_state.get("universal_uploaded_bytes")
         fname = st.session_state.get("universal_uploaded_name", "uploaded_cohort.csv")
