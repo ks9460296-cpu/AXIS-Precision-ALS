@@ -484,3 +484,33 @@ def render_pricing_and_services_tab() -> None:
         '</div>',
         unsafe_allow_html=True,
     )
+
+    st.markdown("<div style='height:12px;'></div>", unsafe_allow_html=True)
+    with st.expander("⚡ For Biotech & CRO Engineers: FastAPI REST Endpoint Preview", expanded=False):
+        st.caption(
+            "AXIS ships a standalone, Streamlit-free **FastAPI REST backend (`api.py`)** with interactive "
+            "OpenAPI/Swagger docs at **`/docs`** and offline Docker readiness for on-premise Python, R, "
+            "and Nextflow pipelines. Strictly Research Use Only (RUO)."
+        )
+        st.code(
+            """curl -X POST "http://localhost:8000/v1/predict/als" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "apply_zscore": true,
+    "samples": [
+      {
+        "sample_id": "LAB_SAMPLE_001",
+        "expression": {"PNISR": 5.4, "IQGAP2": 4.9, "UBL3": 4.6, "HBA1": 11.2, "HBB": 12.0}
+      },
+      {
+        "sample_id": "LAB_SAMPLE_002",
+        "expression": {"PNISR": 3.1, "IQGAP2": 2.7, "UBL3": 2.8, "HBA1": 11.5, "HBB": 11.8}
+      }
+    ]
+  }'""",
+            language="bash",
+        )
+        st.caption(
+            "Available endpoints: `GET /health` • `GET /v1/models/als-k20` • "
+            "`POST /v1/predict/als` • `POST /v1/subtyping/universal` • Interactive Swagger UI: `/docs`."
+        )

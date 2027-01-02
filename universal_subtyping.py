@@ -10,16 +10,28 @@ Strictly Research Use Only (RUO) — Clinical-Trial Stratification & Drug Discov
 import gzip
 import os
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
+try:
+    import plotly.graph_objects as go
+except ImportError:  # pragma: no cover - optional for headless FastAPI/Docker deployments
+    go = None
 from scipy import stats
 from sklearn.cluster import KMeans
 from sklearn.decomposition import PCA
 from sklearn.metrics import silhouette_score
-import streamlit as st
+try:
+    import streamlit as st
+except ImportError:  # pragma: no cover - optional for headless FastAPI/Docker deployments
+    st = None
+
+
+def _cache_data(**kwargs):
+    if st is not None:
+        return st.cache_data(**kwargs)
+    return lambda fn: fn
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.path.join(BASE_DIR, "als_ideathon_outputs")
@@ -471,7 +483,7 @@ def run_universal_subtyping(
     }
 
 
-@st.cache_data(show_spinner=False)
+@_cache_data(show_spinner=False)
 def _load_offline_entrez_to_symbol() -> Dict[str, str]:
     """Build offline Entrez->HGNC map from tracked AXIS CSV outputs for readable demo markers."""
     mapping: Dict[str, str] = {}
@@ -502,7 +514,7 @@ def _load_offline_entrez_to_symbol() -> Dict[str, str]:
     return mapping
 
 
-@st.cache_data(show_spinner=False)
+@_cache_data(show_spinner=False)
 def load_gse234297_demo_matrix() -> pd.DataFrame:
     """Load GSE234297 sALS raw counts (N=96 cases) with offline Entrez->HGNC symbol labels."""
     if not os.path.exists(DEMO_GZ_PATH):
@@ -520,7 +532,7 @@ def load_gse234297_demo_matrix() -> pd.DataFrame:
     return df
 
 
-def _apply_dark_plotly_theme(fig: go.Figure, title: str, height: int = 420) -> go.Figure:
+def _apply_dark_plotly_theme(fig: Any, title: str, height: int = 420) -> Any:
     fig.update_layout(
         template="plotly_dark",
         title=dict(text=title, font=dict(size=14, color="#F8FAFC"), x=0.01, xanchor="left"),
@@ -541,7 +553,7 @@ def _apply_dark_plotly_theme(fig: go.Figure, title: str, height: int = 420) -> g
     return fig
 
 
-def _build_pca_fig(pca_df: pd.DataFrame, var_explained: List[float]) -> go.Figure:
+def _build_pca_fig(pca_df: pd.DataFrame, var_explained: List[float]) -> Any:
     pc1_pct = var_explained[0] * 100.0 if len(var_explained) > 0 else 0.0
     pc2_pct = var_explained[1] * 100.0 if len(var_explained) > 1 else 0.0
     fig = go.Figure()
@@ -577,7 +589,7 @@ def _build_pca_fig(pca_df: pd.DataFrame, var_explained: List[float]) -> go.Figur
     return _apply_dark_plotly_theme(fig, "PCA Subtype Scatter (PC1 vs. PC2)", height=420)
 
 
-def _build_silhouette_fig(silhouette_scores: Dict[int, float], selected_k: int) -> go.Figure:
+def _build_silhouette_fig(silhouette_scores: Dict[int, float], selected_k: int) -> Any:
     ks = sorted(silhouette_scores.keys())
     scores = [silhouette_scores[k] for k in ks]
     fig = go.Figure()
