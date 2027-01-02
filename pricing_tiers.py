@@ -463,6 +463,11 @@ def render_pricing_and_services_tab() -> None:
     )
     st.dataframe(comp_df, width="stretch", hide_index=True)
 
+    st.markdown("<div style='height:18px;'></div>", unsafe_allow_html=True)
+    from client_intake import render_client_intake_section
+
+    render_client_intake_section(default_currency="INR" if is_inr else "USD")
+
     st.markdown(
         '<div class="axis-gov-card">'
         '<div style="color:#FBBF24; font-weight:700; font-size:0.88rem; margin-bottom:6px;">'
