@@ -860,7 +860,13 @@ def render_universal_subtyping_tab() -> None:
             key="universal_dl_markers",
         )
 
+    st.divider()
+    with st.expander("🔬 Live Pathway Enrichment (Enrichr)", expanded=True):
+        from universal_pathways import render_universal_pathway_section
+
+        render_universal_pathway_section(results)
+
     st.caption(
-        "Results are stored in active session memory (`universal_results`) for downstream Week 2 "
-        "enrichment, LINCS L1000 repurposing, STRING-db PPI, and biomarker modules. Strictly Research Use Only (RUO)."
+        "Results are stored in active session memory (`universal_results` & `universal_pathways`) for downstream Week 2 "
+        "LINCS L1000 repurposing, STRING-db PPI, and biomarker modules. Strictly Research Use Only (RUO)."
     )
