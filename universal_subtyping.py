@@ -861,12 +861,22 @@ def render_universal_subtyping_tab() -> None:
         )
 
     st.divider()
-    with st.expander("🔬 Live Pathway Enrichment (Enrichr)", expanded=True):
+    pw_subtab, drug_subtab = st.tabs(
+        [
+            "🔬 Live Pathway Enrichment (Enrichr)",
+            "💊 Live Drug Repurposing (LINCS L1000)",
+        ]
+    )
+    with pw_subtab:
         from universal_pathways import render_universal_pathway_section
 
         render_universal_pathway_section(results)
+    with drug_subtab:
+        from universal_drug_repurposing import render_universal_drug_section
+
+        render_universal_drug_section(results)
 
     st.caption(
-        "Results are stored in active session memory (`universal_results` & `universal_pathways`) for downstream Week 2 "
-        "LINCS L1000 repurposing, STRING-db PPI, and biomarker modules. Strictly Research Use Only (RUO)."
+        "Results are stored in active session memory (`universal_results`, `universal_pathways`, & `universal_drugs`) "
+        "for downstream Week 2 STRING-db PPI and biomarker modules. Strictly Research Use Only (RUO)."
     )
