@@ -2,6 +2,8 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25750263.svg)](https://doi.org/10.5281/zenodo.25750263) [![AXIS CI](https://github.com/ks9460296-cpu/AXIS-Precision-ALS/actions/workflows/ci.yml/badge.svg)](https://github.com/ks9460296-cpu/AXIS-Precision-ALS/actions/workflows/ci.yml)
 
+**🌐 Landing Site:** [https://ks9460296-cpu.github.io/AXIS-Precision-ALS/](https://ks9460296-cpu.github.io/AXIS-Precision-ALS/) &nbsp;|&nbsp; **🚀 Live App:** [https://als-precision-router.streamlit.app](https://als-precision-router.streamlit.app) &nbsp;|&nbsp; **📄 Sample Report:** [AXIS_Sample_Client_Report.pdf](docs/AXIS_Sample_Client_Report.pdf)
+
 **Research Use Only (RUO).** Team AXIS (*Adaptive eXpression & Intervention System*) is a computational research framework for whole-blood transcriptomic stratification, clinical-trial arm enrichment, confounding verification, mechanistic network bridging, and LINCS L1000 therapeutic signature-reversal discovery in sporadic Amyotrophic Lateral Sclerosis (sALS). This repository is strictly intended for preclinical research, translational target discovery, and retrospective clinical-trial design—not for clinical diagnosis, prognosis, or treatment decisions.
 
 ---
