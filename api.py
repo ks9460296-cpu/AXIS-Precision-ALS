@@ -13,11 +13,12 @@ import json
 import os
 from typing import Dict, List, Literal, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field
 
+from auth_gate import is_auth_configured, verify_pro_key
 from qc_normalizer import evaluate_tissue_and_panel_qc, normalize_expression_matrix
 from universal_subtyping import prepare_universal_matrix, run_universal_subtyping
 
@@ -183,7 +184,23 @@ def _confidence_tier(prob_max: float) -> str:
     return "Borderline"
 
 
-@app.post("/v1/predict/als", response_model=ALSPredictResponse, tags=["Inference"])
+def require_api_key(x_api_key: Optional[str] = Header(default=None, alias="X-API-Key")) -> None:
+    """Enforce X-API-Key header whenever AXIS_PRO_KEYS or AXIS_PRO_KEY_HASHES is configured."""
+    if not is_auth_configured():
+        return
+    if not verify_pro_key(x_api_key or ""):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing X-API-Key. Supply a valid AXIS Pro access key.",
+        )
+
+
+@app.post(
+    "/v1/predict/als",
+    response_model=ALSPredictResponse,
+    tags=["Inference"],
+    dependencies=[Depends(require_api_key)],
+)
 def predict_als_subtypes(payload: ALSPredictRequest) -> ALSPredictResponse:
     """
     Predict ALS-Ox vs. ALS-SG subtypes with gene-ID normalization, tissue QC guardrail,
@@ -280,7 +297,11 @@ def predict_als_subtypes(payload: ALSPredictRequest) -> ALSPredictResponse:
     )
 
 
-@app.post("/v1/subtyping/universal", tags=["Universal Subtyping"])
+@app.post(
+    "/v1/subtyping/universal",
+    tags=["Universal Subtyping"],
+    dependencies=[Depends(require_api_key)],
+)
 def subtyping_universal(payload: UniversalSubtypingRequest) -> dict:
     """
     Run disease-agnostic transcriptomic subtyping (auto log2(CPM+1), HVG PCA,

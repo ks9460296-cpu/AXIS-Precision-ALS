@@ -26,6 +26,11 @@ from deg_explorer import render_deg_explorer
 from clinical_anchoring import render_clinical_anchoring_explorer
 from universal_subtyping import render_universal_subtyping_tab
 from pricing_tiers import render_pricing_and_services_tab
+from auth_gate import (
+    apply_sample_tier_limit,
+    render_sidebar_pro_gate,
+    render_tier_limit_banner,
+)
 
 st.set_page_config(
     page_title="AXIS | Adaptive eXpression & Intervention System (RUO)",
@@ -974,6 +979,8 @@ def main():
             st.session_state.clear()
             st.rerun()
 
+        is_pro = render_sidebar_pro_gate()
+
         st.divider()
         st.caption(
             "Dynamic N-gene architecture: hot-swap a retrained `.pkl` and panel `.csv` "
@@ -1214,8 +1221,16 @@ Whole-blood {n_panel}-gene transcriptomic stratification separating bulbar-enric
             try:
                 raw_mat = read_uploaded_expression_table(batch_file)
                 active_qc_mat, prep_rep = normalize_expression_matrix(raw_mat, panel_symbols)
+                active_qc_mat, batch_tier_info = apply_sample_tier_limit(
+                    active_qc_mat,
+                    is_pro=is_pro,
+                    is_demo=False,
+                )
+                prep_rep["n_samples"] = int(active_qc_mat.shape[1])
                 active_qc_summary = evaluate_tissue_and_panel_qc(active_qc_mat, panel_symbols, prep_rep)
                 active_qc_label = f"Uploaded: {batch_file.name}"
+                if batch_tier_info.get("truncated"):
+                    render_tier_limit_banner(batch_tier_info)
             except Exception as exc:
                 upload_error = str(exc)
         else:

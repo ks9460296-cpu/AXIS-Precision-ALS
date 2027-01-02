@@ -805,9 +805,19 @@ def render_universal_subtyping_tab() -> None:
         cohort_label = fname
 
     k_mode_str = "auto" if k_choice == "Auto (Silhouette)" else "manual"
+    is_pro = bool(st.session_state.get("axis_pro_unlocked", False)) if st is not None else True
+    tier_info = None
     with st.spinner(f"Running AXIS Universal subtyping on {cohort_label}..."):
         try:
             norm_df, prep_info = prepare_universal_matrix(raw_df, transpose=transpose_flag)
+            from auth_gate import apply_sample_tier_limit, render_tier_limit_banner
+
+            norm_df, tier_info = apply_sample_tier_limit(
+                norm_df,
+                is_pro=is_pro,
+                is_demo=(source == "demo"),
+            )
+            prep_info["n_samples_clean"] = int(norm_df.shape[1])
             results = run_universal_subtyping(
                 norm_df,
                 n_hvg=n_hvg,
@@ -821,6 +831,9 @@ def render_universal_subtyping_tab() -> None:
         except Exception as exc:
             st.error(f"AXIS Universal pipeline error: {exc}")
             return
+
+    if tier_info and tier_info.get("truncated"):
+        render_tier_limit_banner(tier_info)
 
     # Persist structured results and clear downstream outputs whenever cohort or clustering changes
     results["cohort_label"] = cohort_label
