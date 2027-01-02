@@ -724,13 +724,34 @@ def render_universal_subtyping_tab() -> None:
             key="universal_fixed_k_select",
         )
 
+    DOWNSTREAM_KEYS = (
+        "universal_pathways",
+        "universal_drugs",
+        "universal_ppi",
+        "universal_biomarker_panel",
+        "universal_confounding",
+    )
+
+    def _clear_downstream_state() -> None:
+        for _k in DOWNSTREAM_KEYS:
+            st.session_state.pop(_k, None)
+
     # Track active dataset source in session state so switching controls updates cleanly
     if load_demo:
+        if st.session_state.get("universal_source") != "demo":
+            _clear_downstream_state()
         st.session_state["universal_source"] = "demo"
         st.session_state["universal_source_label"] = "GSE234297 sALS Whole-Blood Cohort (N=96)"
         st.session_state.pop("universal_uploaded_bytes", None)
     elif uploaded is not None:
         raw_bytes = uploaded.getvalue()
+        prev_bytes = st.session_state.get("universal_uploaded_bytes")
+        if (
+            st.session_state.get("universal_source") != "upload"
+            or st.session_state.get("universal_uploaded_name") != uploaded.name
+            or prev_bytes != raw_bytes
+        ):
+            _clear_downstream_state()
         st.session_state["universal_source"] = "upload"
         st.session_state["universal_source_label"] = uploaded.name
         st.session_state["universal_uploaded_bytes"] = raw_bytes
@@ -789,8 +810,19 @@ def render_universal_subtyping_tab() -> None:
             st.error(f"AXIS Universal pipeline error: {exc}")
             return
 
-    # Persist structured results cleanly for upcoming Week 2 modules (Days 9–13)
+    # Persist structured results and clear downstream outputs whenever cohort or clustering changes
     results["cohort_label"] = cohort_label
+    new_sig = (
+        source,
+        cohort_label,
+        int(norm_df.shape[0]),
+        int(norm_df.shape[1]),
+        int(results["selected_k"]),
+        tuple(results["assignments_df"]["Cluster"].astype(str).tolist()),
+    )
+    if st.session_state.get("universal_results_signature") != new_sig:
+        _clear_downstream_state()
+        st.session_state["universal_results_signature"] = new_sig
     st.session_state["universal_results"] = results
 
     # 4-card KPI row

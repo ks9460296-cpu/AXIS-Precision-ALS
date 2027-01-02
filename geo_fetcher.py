@@ -237,6 +237,9 @@ def parse_series_matrix_bytes(gz_bytes: bytes, source_url: str = "") -> dict:
             raise ValueError(f"Could not parse expression table for `{gse_id}`: {exc}") from exc
 
     matrix_empty = expr_df.empty
+    is_probe_ids, probe_fraction = (
+        detect_probe_ids(expr_df.index.tolist()) if not matrix_empty else (False, 0.0)
+    )
     geo_acc_url = f"https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc={gse_id}"
     note = (
         f"This GEO series (`{gse_id}`) has an empty series matrix table (common for RNA-seq cohorts "
@@ -257,16 +260,35 @@ def parse_series_matrix_bytes(gz_bytes: bytes, source_url: str = "") -> dict:
         "sample_meta_df": sample_meta_df,
         "expr_df": expr_df,
         "matrix_empty": matrix_empty,
+        "is_probe_ids": is_probe_ids,
+        "probe_fraction": round(probe_fraction, 4),
         "geo_acc_url": geo_acc_url,
         "note": note,
         "source_url": source_url,
     }
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
-def fetch_and_parse_series_matrix(matrix_url: str, max_mb: int = 40, timeout: int = 30) -> dict:
+def detect_probe_ids(feature_ids: List[str]) -> tuple:
     """
-    Stream a compressed *_series_matrix.txt.gz over HTTPS with a strict RAM safety cap.
+    Detect whether >50% of feature IDs match microarray probe or numeric ID patterns
+    (ILMN_, _at, _s_at, _x_at, or purely numeric IDs).
+    """
+    if not feature_ids:
+        return False, 0.0
+    sample = [str(f).strip() for f in feature_ids[: min(len(feature_ids), 2000)] if str(f).strip()]
+    if not sample:
+        return False, 0.0
+    probe_re = re.compile(r"^(ILMN_\d+|.*_(?:s_|x_)?at|\d+)$", re.IGNORECASE)
+    hits = sum(1 for fid in sample if probe_re.match(fid))
+    frac = hits / len(sample)
+    return bool(frac > 0.50), float(frac)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_and_parse_series_matrix(matrix_url: str, max_mb: int = 15, timeout: int = 30) -> dict:
+    """
+    Stream a compressed *_series_matrix.txt.gz over HTTPS with a strict RAM safety cap
+    (default 15 MB compressed so Streamlit Community Cloud stays safely under 1 GB RAM).
 
     Raises ValueError cleanly if compressed size exceeds max_mb or download fails.
     """
@@ -281,8 +303,9 @@ def fetch_and_parse_series_matrix(matrix_url: str, max_mb: int = 40, timeout: in
             if content_len and content_len.isdigit() and int(content_len) > max_bytes:
                 size_mb = int(content_len) / (1024 * 1024)
                 raise ValueError(
-                    f"Compressed matrix is {size_mb:.1f} MB, exceeding the {max_mb} MB RAM safety cap "
-                    "for cloud stability. Download it locally from NCBI GEO and upload a filtered CSV instead."
+                    f"Compressed matrix is {size_mb:.1f} MB, exceeding the {max_mb} MB compressed RAM safety cap "
+                    "designed to keep Streamlit Community Cloud safely under 1 GB RAM. "
+                    "Please download it locally from NCBI GEO and upload a filtered CSV instead."
                 )
 
             buf = bytearray()
@@ -292,8 +315,8 @@ def fetch_and_parse_series_matrix(matrix_url: str, max_mb: int = 40, timeout: in
                 buf.extend(chunk)
                 if len(buf) > max_bytes:
                     raise ValueError(
-                        f"Downloaded payload exceeded the {max_mb} MB compressed RAM safety cap. "
-                        "Aborting safely to protect cloud memory — download locally from NCBI GEO and upload a filtered CSV."
+                        f"Downloaded payload exceeded the {max_mb} MB compressed RAM safety cap "
+                        "(keeping cloud RAM safely under 1 GB). Please download locally from NCBI GEO and upload a filtered CSV instead."
                     )
     except ValueError:
         raise
@@ -313,7 +336,7 @@ def render_geo_fetcher_panel() -> None:
             <h4 style="margin:0; color:#F8FAFC;">🌐 Fetch Public Cohort Directly from NCBI GEO</h4>
             <p style="margin:4px 0 0 0; color:#94A3B8; font-size:0.86rem;">
                 Enter any public <code>GSE...</code> accession ID to stream its series metadata and expression matrix
-                directly from NCBI GEO HTTPS servers (40 MB compressed RAM safety cap • Zero-Retention • RUO).
+                directly from NCBI GEO HTTPS servers (15 MB compressed RAM safety cap • Zero-Retention • RUO).
             </p>
         </div>
         """,
@@ -426,12 +449,27 @@ def render_geo_fetcher_panel() -> None:
             parsed["geo_acc_url"],
         )
     else:
+        if parsed.get("is_probe_ids"):
+            pct = float(parsed.get("probe_fraction", 0.0)) * 100.0
+            st.warning(
+                f"Microarray probe / numeric IDs detected ({pct:.0f}% of features match `ILMN_`, `_at`/`_s_at`/`_x_at`, "
+                "or numeric ID patterns). PCA/K-Means subtyping runs normally, while live Enrichr, STRING-db, "
+                "and lineage checks work best with HGNC gene symbols."
+            )
         if st.button(
             "🚀 Load Matrix into AXIS Universal",
             type="primary",
             width="stretch",
             key="geo_load_into_universal_btn",
         ):
+            for _k in (
+                "universal_pathways",
+                "universal_drugs",
+                "universal_ppi",
+                "universal_biomarker_panel",
+                "universal_confounding",
+            ):
+                st.session_state.pop(_k, None)
             st.session_state["universal_geo_matrix"] = parsed["expr_df"]
             st.session_state["universal_geo_meta"] = parsed["sample_meta_df"]
             st.session_state["universal_source"] = "geo"
