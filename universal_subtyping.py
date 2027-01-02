@@ -861,12 +861,13 @@ def render_universal_subtyping_tab() -> None:
         )
 
     st.divider()
-    pw_subtab, drug_subtab, ppi_subtab, bp_subtab = st.tabs(
+    pw_subtab, drug_subtab, ppi_subtab, bp_subtab, conf_subtab = st.tabs(
         [
             "🔬 Live Pathway Enrichment (Enrichr)",
             "💊 Live Drug Repurposing (LINCS L1000)",
             "🕸️ Live PPI Network (STRING-db)",
             "🎯 Biomarker Panel Extractor",
+            "🧪 Cell-Type Confounding Audit",
         ]
     )
     with pw_subtab:
@@ -885,8 +886,12 @@ def render_universal_subtyping_tab() -> None:
         from universal_biomarker_panel import render_universal_biomarker_section
 
         render_universal_biomarker_section(results)
+    with conf_subtab:
+        from universal_confounding import render_universal_confounding_section
+
+        render_universal_confounding_section(results)
 
     st.caption(
         "Results are stored in active session memory (`universal_results`, `universal_pathways`, `universal_drugs`, "
-        "`universal_ppi`, & `universal_biomarker_panel`). Strictly Research Use Only (RUO)."
+        "`universal_ppi`, `universal_biomarker_panel`, & `universal_confounding`). Strictly Research Use Only (RUO)."
     )
