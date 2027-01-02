@@ -751,6 +751,7 @@ def render_universal_subtyping_tab() -> None:
         "universal_ppi",
         "universal_biomarker_panel",
         "universal_confounding",
+        "universal_figpack_zip",
     )
     DOWNSTREAM_WIDGET_KEYS = (
         "universal_conf_preset",
@@ -1032,13 +1033,14 @@ def render_universal_subtyping_tab() -> None:
         )
 
     st.divider()
-    pw_subtab, drug_subtab, ppi_subtab, bp_subtab, conf_subtab = st.tabs(
+    pw_subtab, drug_subtab, ppi_subtab, bp_subtab, conf_subtab, figpack_subtab = st.tabs(
         [
             "🔬 Live Pathway Enrichment (Enrichr)",
             "💊 Live Drug Repurposing (LINCS L1000)",
             "🕸️ Live PPI Network (STRING-db)",
             "🎯 Biomarker Panel Extractor",
             "🧪 Cell-Type Confounding Audit",
+            "📦 300-DPI Figure Pack (ZIP)",
         ]
     )
     with pw_subtab:
@@ -1061,8 +1063,12 @@ def render_universal_subtyping_tab() -> None:
         from universal_confounding import render_universal_confounding_section
 
         render_universal_confounding_section(results)
+    with figpack_subtab:
+        from figure_pack_exporter import render_figure_pack_exporter_section
+
+        render_figure_pack_exporter_section(results)
 
     st.caption(
         "Results are stored in active session memory (`universal_results`, `universal_pathways`, `universal_drugs`, "
-        "`universal_ppi`, `universal_biomarker_panel`, & `universal_confounding`). Strictly Research Use Only (RUO)."
+        "`universal_ppi`, `universal_biomarker_panel`, `universal_confounding`, & `universal_figpack_zip`). Strictly Research Use Only (RUO)."
     )

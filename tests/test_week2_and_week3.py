@@ -9,9 +9,11 @@ Strictly Research Use Only (RUO).
 """
 
 import gzip
+import io
 import json
 import os
 from unittest.mock import MagicMock, patch
+import zipfile
 
 from fastapi.testclient import TestClient
 import numpy as np
@@ -23,6 +25,7 @@ import api
 import auth_gate as ag
 import client_intake as ci
 import demo_case_studies as dcs
+import figure_pack_exporter as fpe
 import geo_fetcher as gf
 import universal_biomarker_panel as ubp
 import universal_confounding as uconf
@@ -335,6 +338,117 @@ def test_oncology_and_alzheimers_benchmarks_subtyping_and_confounding():
         assert 0.0 < conf_res["mean_r2_explained"] < 0.95
         resid_auc = conf_res["cv_results"]["Cell-Type-Adjusted Residuals Alone"]["mean"]
         assert resid_auc > 0.75
+
+
+# ---------------------------------------------------------------------------
+# Day 24: figure_pack_exporter.py (300-DPI Publication ZIP + Legends)
+# ---------------------------------------------------------------------------
+
+
+def test_figure_pack_exporter_core_and_full_zip():
+    df, meta = dcs.build_oncology_tumor_benchmark()
+    sub_res = usub.run_universal_subtyping(df, n_hvg=2000, k_mode="auto")
+    sub_res["cohort_label"] = meta["label"]
+    sub_res["is_synthetic"] = True
+
+    # Core 2/7 export (immediately after Day 8 subtyping)
+    core_bytes, core_files = fpe.build_publication_figure_pack_zip(sub_res)
+    with zipfile.ZipFile(io.BytesIO(core_bytes), "r") as zf:
+        names = set(zf.namelist())
+        for req in (
+            "figures/01_PCA_and_Silhouette_Subtyping_300dpi.png",
+            "figures/02_Cluster_Marker_Volcano_300dpi.png",
+            "tables/subtype_assignments.csv",
+            "tables/cluster_marker_genes.csv",
+            "FIGURE_LEGENDS_AND_METHODS.txt",
+        ):
+            assert req in names, f"Missing {req} in core ZIP"
+            data = zf.read(req)
+            assert len(data) > 100
+            if req.endswith(".png"):
+                assert data.startswith(b"\x89PNG")
+        legends = zf.read("FIGURE_LEGENDS_AND_METHODS.txt").decode("utf-8")
+        assert "10.5281/zenodo.25750263" in legends
+        assert "Research Use Only" in legends
+        assert "patient" not in legends.lower()
+        assert "consumer" not in legends.lower()
+
+    # Full 7/7 export covering every downstream module renderer
+    pw_state = {
+        "cluster": "Cluster_1",
+        "direction": "Upregulated",
+        "libraries": ["GO_Biological_Process_2023"],
+        "results": {
+            "GO_Biological_Process_2023": pd.DataFrame(
+                [
+                    {"Term": "Interferon-gamma-mediated signaling", "Overlap": "8/60", "P_value": 1e-6, "Adj_P_value": 2e-4, "Odds_Ratio": 14.2, "Combined_Score": 185.3, "Genes": "STAT1;IFNG;CXCL9"},
+                    {"Term": "Mitotic sister chromatid segregation", "Overlap": "5/90", "P_value": 5e-3, "Adj_P_value": 0.08, "Odds_Ratio": 4.1, "Combined_Score": 32.0, "Genes": "MKI67;TOP2A"},
+                ]
+            )
+        },
+    }
+    dr_state = {
+        "cluster": "Cluster_1",
+        "mode_label": "Reverse Upregulated Signature",
+        "deduplicated": True,
+        "df": pd.DataFrame(
+            [
+                {"Compound": "AS-601245", "Cell_Line": "MDAMB231", "Timepoint": "24H", "Dose": "1.11", "Direction": "Suppresses Up-DEGs", "Combined_Score": 205.7, "P_value": 1e-7, "Adj_P_value": 0.0012, "Overlap": "9/150", "Overlap_Genes": "STAT1", "Evidence_Tier": "FDR < 0.05"},
+                {"Compound": "BI-2536", "Cell_Line": "PC3", "Timepoint": "24H", "Dose": "0.37", "Direction": "Suppresses Up-DEGs", "Combined_Score": 142.0, "P_value": 2e-3, "Adj_P_value": 0.0989, "Overlap": "5/150", "Overlap_Genes": "CDK1", "Evidence_Tier": "Exploratory"},
+            ]
+        ),
+    }
+    edges_df = pd.DataFrame(
+        [
+            {"Protein_A": "TP53", "Protein_B": "STAT1", "Combined_Score": 0.85, "Experimental_Score": 0.4, "Database_Score": 0.5, "Textmining_Score": 0.7},
+            {"Protein_A": "EGFR", "Protein_B": "STAT1", "Combined_Score": 0.91, "Experimental_Score": 0.6, "Database_Score": 0.7, "Textmining_Score": 0.8},
+        ]
+    )
+    G, hubs = uppi.build_ppi_graph_and_hubs(edges_df, anchor_genes=["TP53", "EGFR"])
+    ppi_state = {"cluster": "Cluster_1", "confidence": 0.4, "anchor_genes": ["TP53", "EGFR"], "edges_df": edges_df, "hubs_df": hubs, "graph": G}
+
+    bp_state = ubp.benchmark_zero_leakage_panels(
+        sub_res["norm_expr_df"],
+        sub_res["assignments_df"]["Cluster"].tolist(),
+        k_grid=(5, 10, 20),
+        n_splits=5,
+    )
+    cf_state = uconf.run_celltype_confounding_check(
+        sub_res["norm_expr_df"],
+        sub_res["assignments_df"]["Cluster"].tolist(),
+        bp_state["panels_by_k"][bp_state["recommended_k"]]["Gene"].tolist(),
+        tissue_preset="Solid Tumor Microenvironment",
+        n_splits=5,
+    )
+
+    full_bytes, full_files = fpe.build_publication_figure_pack_zip(
+        sub_res,
+        pathways_state=pw_state,
+        drugs_state=dr_state,
+        ppi_state=ppi_state,
+        biomarker_state=bp_state,
+        confounding_state=cf_state,
+    )
+    with zipfile.ZipFile(io.BytesIO(full_bytes), "r") as zf:
+        names = set(zf.namelist())
+        expected_pngs = [
+            "figures/01_PCA_and_Silhouette_Subtyping_300dpi.png",
+            "figures/02_Cluster_Marker_Volcano_300dpi.png",
+            "figures/03_Enrichr_Pathways_300dpi.png",
+            "figures/04_LINCS_L1000_Drug_Reversal_300dpi.png",
+            "figures/05_STRINGdb_PPI_Network_300dpi.png",
+            "figures/06_Biomarker_Panel_Benchmark_300dpi.png",
+            "figures/07_CellType_Confounding_Audit_300dpi.png",
+        ]
+        for ep in expected_pngs:
+            assert ep in names, f"Missing {ep} in full ZIP"
+            assert zf.read(ep).startswith(b"\x89PNG")
+        assert "tables/enrichr_pathways.csv" in names
+        assert "tables/lincs_l1000_drugs.csv" in names
+        assert "tables/stringdb_ppi_edges.csv" in names
+        assert "tables/biomarker_panel.csv" in names
+        assert "tables/confounding_lineage_stats.csv" in names
+        assert "7 / 7" in zf.read("FIGURE_LEGENDS_AND_METHODS.txt").decode("utf-8")
 
 
 # ---------------------------------------------------------------------------

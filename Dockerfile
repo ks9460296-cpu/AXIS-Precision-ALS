@@ -30,7 +30,7 @@ open('/tmp/requirements-combined.txt', 'w').write('\n'.join(reqs.values()) + '\n
 
 # Copy application modules and verified data/model/report assets
 COPY app.py api.py auth_gate.py client_intake.py clinical_anchoring.py \
-     deg_explorer.py demo_case_studies.py geo_fetcher.py pricing_tiers.py qc_dashboard.py \
+     deg_explorer.py demo_case_studies.py figure_pack_exporter.py geo_fetcher.py pricing_tiers.py qc_dashboard.py \
      qc_normalizer.py report_generator.py sample_deliverable.py \
      universal_biomarker_panel.py universal_confounding.py \
      universal_drug_repurposing.py universal_pathways.py universal_ppi.py \
