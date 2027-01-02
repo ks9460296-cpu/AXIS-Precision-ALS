@@ -498,6 +498,11 @@ def render_pricing_and_services_tab() -> None:
             "and Nextflow pipelines. Strictly Research Use Only (RUO)."
         )
         st.code(
+            """cp .env.example .env
+docker compose up --build  # Web UI: :8501 | Swagger API: :8000/docs""",
+            language="bash",
+        )
+        st.code(
             """curl -X POST "http://localhost:8000/v1/predict/als" \\
   -H "Content-Type: application/json" \\
   -d '{

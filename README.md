@@ -144,6 +144,23 @@ streamlit run app.py
 
 ---
 
+## Private Offline Deployment (Docker)
+
+For biotech startups, CROs, and hospital labs handling unpublished or proprietary cohorts, AXIS deploys **100% offline inside your firewall** with zero outbound cloud data transmission (non-root container `axisuser`, zero-retention ephemeral RAM processing, Research Use Only):
+
+```bash
+cp .env.example .env && docker compose up --build
+```
+
+| Service | Local URL | Purpose |
+| :--- | :--- | :--- |
+| **AXIS Web UI** (`axis-web`) | `http://localhost:8501` | Full interactive Streamlit platform (ALS `N = 397` + AXIS Universal) |
+| **FastAPI REST API** (`axis-api`) | `http://localhost:8000/docs` | Swagger/OpenAPI docs & programmatic endpoints (`/health`, `/v1/predict/als`, `/v1/subtyping/universal`) |
+
+> To enforce `AXIS-PRO` access keys on both services, mint a key via `python3 auth_gate.py --generate "LabName"` and place **only** its SHA-256 hash into `AXIS_PRO_KEY_HASHES` inside `.env`.
+
+---
+
 ## License & Disclaimer
 
 Released under the [MIT License](LICENSE) — Copyright © 2026 Keshav Sharma / Team AXIS.
